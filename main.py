@@ -317,15 +317,18 @@ def apply_app_theme(app, mode='system'):
 def create_verified_backup(destination):
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with connect() as source:
+    source = connect()
+    target = None
+    try:
         target = sqlite3.connect(destination)
-        try:
-            source.backup(target)
-            result = target.execute('PRAGMA quick_check').fetchone()[0]
-            if result != 'ok':
-                raise sqlite3.DatabaseError(f'Backup integrity check failed: {result}')
-        finally:
+        source.backup(target)
+        result = target.execute('PRAGMA quick_check').fetchone()[0]
+        if result != 'ok':
+            raise sqlite3.DatabaseError(f'Backup integrity check failed: {result}')
+    finally:
+        if target is not None:
             target.close()
+        source.close()
     return destination
 
 def automatic_backup():
