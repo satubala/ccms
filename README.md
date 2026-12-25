@@ -18,7 +18,7 @@
 **For Windows users:** download the installer from the [latest GitHub Release](https://github.com/satubala/ccms/releases/latest).
 
 1. Open the latest release page.
-2. Download `CCMS_Setup.exe) from the **Assets** section.
+2. Download `CCMS_Setup.exe` from the **Assets** section.
 3. Run the installer and follow its instructions.
 4. Launch CCMS after installation.
 
