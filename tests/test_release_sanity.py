@@ -87,5 +87,103 @@ class BackupTests(unittest.TestCase):
             main.verify_database_file(corrupt_file)
 
 
+class CoreWorkflowDatabaseTests(unittest.TestCase):
+    def setUp(self):
+        schema_node = next(
+            node.value for node in ReleaseSanityTests.tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "SCHEMA"
+                    for target in node.targets)
+        )
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.execute("PRAGMA foreign_keys=ON")
+        self.connection.executescript(ast.literal_eval(schema_node))
+        self.addCleanup(self.connection.close)
+
+    def add_sample_student(self):
+        cursor = self.connection.execute(
+            """INSERT INTO students
+               (student_code, name, monthly_fee, created_at)
+               VALUES (?, ?, ?, ?)""",
+            ("TEST-001", "Sample Student", 1200, "2026-01-01T09:00:00")
+        )
+        return cursor.lastrowid
+
+    def test_student_record_can_be_created_updated_and_found(self):
+        student_id = self.add_sample_student()
+        self.connection.execute(
+            "UPDATE students SET phone=?, monthly_fee=? WHERE id=?",
+            ("01700000000", 1500, student_id)
+        )
+        row = self.connection.execute(
+            "SELECT name, phone, monthly_fee FROM students WHERE id=?",
+            (student_id,)
+        ).fetchone()
+        self.assertEqual(row, ("Sample Student", "01700000000", 1500))
+
+    def test_duplicate_student_code_is_rejected(self):
+        self.add_sample_student()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.connection.execute(
+                """INSERT INTO students(student_code, name, created_at)
+                   VALUES (?, ?, ?)""",
+                ("TEST-001", "Duplicate", "2026-01-02T09:00:00")
+            )
+
+    def test_attendance_is_saved_and_duplicate_day_is_rejected(self):
+        student_id = self.add_sample_student()
+        values = (student_id, "2026-01-05", "উপস্থিত", "test", "2026-01-05T09:00:00")
+        self.connection.execute(
+            """INSERT INTO attendance
+               (student_id, attendance_date, status, note, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            values
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.connection.execute(
+                """INSERT INTO attendance
+                   (student_id, attendance_date, status, note, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                values
+            )
+        count = self.connection.execute(
+            "SELECT COUNT(*) FROM attendance WHERE student_id=? AND attendance_date=?",
+            (student_id, "2026-01-05")
+        ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_payment_and_monthly_fee_allocation_are_linked(self):
+        student_id = self.add_sample_student()
+        payment = self.connection.execute(
+            """INSERT INTO payments
+               (receipt_no, student_id, fee_type, fee_month, amount, payment_date, method)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            ("TEST-RECEIPT-001", student_id, "মাসিক বেতন", "2026-01",
+             1200, "2026-01-05", "নগদ")
+        )
+        payment_id = payment.lastrowid
+        self.connection.execute(
+            """INSERT INTO payment_allocations(payment_id, fee_month, amount)
+               VALUES (?, ?, ?)""",
+            (payment_id, "2026-01", 1200)
+        )
+        row = self.connection.execute(
+            """SELECT p.receipt_no, p.amount, a.fee_month, a.amount
+               FROM payments p JOIN payment_allocations a ON a.payment_id=p.id
+               WHERE p.id=?""",
+            (payment_id,)
+        ).fetchone()
+        self.assertEqual(row, ("TEST-RECEIPT-001", 1200.0, "2026-01", 1200.0))
+
+    def test_payment_for_unknown_student_is_rejected(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.connection.execute(
+                """INSERT INTO payments
+                   (receipt_no, student_id, fee_type, amount, payment_date)
+                   VALUES (?, ?, ?, ?, ?)""",
+                ("ORPHAN-RECEIPT", 99999, "অন্যান্য", 500, "2026-01-05")
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
