@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Build artifacts
+build/
+dist/
+*.spec.bak
+installer_output/
+*.exe
+
+# Local application/user data
+ccms.db
+*.db
+*.sqlite
+*.sqlite3
+backups/
+logs/
+student_photos/
+
+# Secrets and recovery material
+.env
+*.key
+ccms_device_registry.json
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
