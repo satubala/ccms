@@ -6,12 +6,16 @@ Security reports should target the latest published CCMS release. Older versions
 
 ## Reporting a vulnerability
 
-Please do not disclose exploitable vulnerabilities in public issues. Use GitHub's **Report a vulnerability** feature if private vulnerability reporting is enabled for this repository. Otherwise, contact the repository owner privately through a verified contact channel on the GitHub profile.
+Please do not disclose exploitable vulnerabilities in public issues. Use GitHub's **Report a vulnerability** feature (Security tab / private vulnerability reporting) if enabled for this repository. If it is not enabled, contact the repository owner privately through a verified contact channel listed on the GitHub profile.
 
-Include a concise description, affected version and environment, impact, and reproduction steps using synthetic data only.
+Include:
+- A concise description and potential impact
+- Affected version and environment
+- Reproduction steps using synthetic data only
+- Any suggested mitigation
 
 Do not attach real student databases, student photos, credentials, recovery keys or other personal data.
 
-## Data handling
+## Important data-handling note
 
-CCMS may store student and guardian personal information, photographs and payment records locally. Protect the Windows account and device, keep backups secure, and never upload production data to public issue trackers. The project has not yet undergone an independent security audit.
+CCMS may store student and guardian personal information, photographs and payment records locally. Protect the Windows account and device, keep encrypted backups under your control, and never upload production data to public issue trackers. The project has not yet undergone an independent security audit.

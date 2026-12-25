@@ -6,7 +6,7 @@ Thank you for considering a contribution.
 
 - Search existing issues before opening a new one.
 - For substantial changes, open an issue first to discuss the proposal.
-- Never include real student data, personal information, database files, backups, logs, recovery keys or photographs in issues, pull requests or tests.
+- Do not include real student data, personal information, database files, backups, logs, recovery keys or photographs in issues, pull requests or tests.
 - Use synthetic data only.
 
 ## Development setup
@@ -18,13 +18,13 @@ Thank you for considering a contribution.
 
 ## Pull request checklist
 
-- Explain the problem and proposed change.
+- Explain the problem and the proposed change.
 - Keep changes focused and compatible with existing data where possible.
-- Update English and Bengali documentation when behavior changes.
+- Update English/Bengali documentation when behavior changes.
 - Add or update tests where practical.
-- Do not commit generated output, local databases or secrets.
-- Include manual test steps and note Windows-only checks not performed.
+- Do not commit generated output (`build/`, `dist/`, installers), local databases or secrets.
+- Include manual test steps and note any Windows-only checks not performed.
 
 ## Code style
 
-Follow the surrounding Python style, prefer clear names, and avoid introducing dependencies without explaining why. Database changes should be backward-conscious and must not silently discard existing user data.
+Follow the surrounding Python style, prefer clear names, and avoid introducing dependencies without explaining why they are needed. Database changes should be backward-conscious and must not silently discard existing user data.

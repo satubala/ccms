@@ -3,11 +3,11 @@
 **সংস্করণ:** 5.0.0  
 **প্ল্যাটফর্ম:** Windows 10/11 (64-bit)  
 **প্রযুক্তি:** Python, PySide6, SQLite  
-**লাইসেন্স:** MIT
+**ধরণ:** Offline-first Desktop Application
 
-CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি offline-first ডেস্কটপ সফটওয়্যার।
+CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি ডেস্কটপ সফটওয়্যার। বর্তমান সোর্সে শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি ও পেমেন্ট, রসিদ, রিপোর্ট, WhatsApp-এ বার্তা শেয়ার, অ্যাডমিন রিকভারি এবং SQLite Backup/Restore সুবিধা রয়েছে।
 
-## প্রধান ফিচার
+## এই রিলিজের ফিচার
 
 - শিক্ষার্থী ও শিক্ষার্থীর ছবি ব্যবস্থাপনা
 - উপস্থিতি ব্যবস্থাপনা
@@ -16,19 +16,20 @@ CCMS কোচিং সেন্টারের প্রশাসনিক ক
 - CSV, Excel ও PDF Export
 - সিস্টেম ব্রাউজারের মাধ্যমে WhatsApp পেমেন্ট বার্তা শেয়ার
 - SQLite Backup ও Restore; Restore-এর আগে safety copy এবং integrity check
-- Administrator recovery tools
+- Salted PBKDF2 password hash, Recovery Key ও USB Recovery File-সহ Admin Login
 - Light, Dark ও System theme
-- Diagnostic log এবং schema migration history
-- Read-only System Health diagnostics
+- Rotating diagnostic log
+- Schema migration ledger
+- Read-only System Health panel: database integrity, foreign-key check, migration history, disk space, সর্বশেষ backup time এবং record count
 
-System Health শুধু তথ্য দেখায়; এটি স্বয়ংক্রিয়ভাবে ডেটা repair করে না।
+System Health শুধু তথ্য দেখায়; এটি স্বয়ংক্রিয়ভাবে ডেটা repair করে না। বাস্তব ব্যবহারের আগে Windows-এ সব workflow পরীক্ষা করুন।
 
 ## প্রয়োজনীয়তা
 
 - Windows 10/11, 64-bit
 - সোর্স থেকে চালানো/বিল্ড করার জন্য Python 3.13 x64
 - `requirements.txt`-এ থাকা dependency
-- Installer তৈরির জন্য Inno Setup 6 অথবা 7
+- Windows installer তৈরির জন্য Inno Setup 6 অথবা 7
 
 ## সোর্স থেকে চালানো
 
@@ -40,30 +41,51 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Windows-এ `run_windows.bat` ব্যবহার করা যেতে পারে।
+Windows-এ বিকল্পভাবে `run_windows.bat` চালানো যায়।
 
-## ডেটা ও Backup
+## Build
 
-CCMS-এর local application data থাকে `%APPDATA%\CCMS`-এ। এখানে SQLite database, backup, log এবং শিক্ষার্থীর ছবি থাকতে পারে। পুরোনো installation upgrade করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন এবং আলাদা নিরাপদ স্থানে রাখুন।
+1. `build_exe.bat` চালিয়ে PyInstaller application folder তৈরি করুন।
+2. Inno Setup 6 অথবা 7 ইনস্টল করুন।
+3. `build_setup.bat` চালিয়ে `installer_output/CCMS_Setup.exe` তৈরি করুন।
+
+Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency এবং build output যাচাই করুন। Repository-তে prebuilt EXE নেই।
+
+## ডেটা কোথায় থাকে ও Backup
+
+CCMS-এর local application data থাকে:
+
+```text
+%APPDATA%\CCMS
+```
+
+এখানে SQLite database, backup, log এবং শিক্ষার্থীর ছবি সংরক্ষিত হয়। পুরোনো installation upgrade করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন এবং আলাদা নিরাপদ স্থানে রাখুন। আপডেটের সময় application-data folder মুছবেন না।
 
 **গুরুত্বপূর্ণ:** এটি offline-first এবং প্রতি কম্পিউটারভিত্তিক অ্যাপ। বর্তমান রিলিজে একাধিক কম্পিউটারের live synchronization বা cloud backup নেই।
 
 ## গোপনীয়তা ও নিরাপত্তা
 
-Database-এ শিক্ষার্থীর নাম, ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। বাস্তব database, backup, log, recovery file, credential বা private key GitHub-এ commit করবেন না। Test-এর জন্য synthetic data ব্যবহার করুন।
+Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। বাস্তব database, backup, log, recovery file বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না। Test-এর জন্য কৃত্রিম (synthetic) data ব্যবহার করুন। Recovery material নিরাপদে রাখুন।
 
-এই সফটওয়্যার এখনো স্বাধীন security audit-এর মধ্য দিয়ে যায়নি। বাস্তব তথ্য ব্যবহারের আগে production-এর বাইরে পরীক্ষা করুন।
+এই সফটওয়্যার এখনো স্বাধীন security audit-এর মধ্য দিয়ে যায়নি। বাস্তব তথ্য ব্যবহারের আগে source review করুন এবং production-এর বাইরে পরীক্ষা করুন।
 
 ## পরীক্ষার অবস্থা
 
-প্রাথমিক source syntax, packaging এবং SQLite schema sanity check করা হয়েছে। Windows GUI, installer, printing, WhatsApp handoff এবং বাস্তব Backup/Restore workflow আলাদাভাবে পরীক্ষা করতে হবে।
+এই release preparation-এ source syntax, repository packaging এবং SQLite schema-এর প্রাথমিক sanity check করা হয়েছে। Windows-এ আলাদা করে পরীক্ষা করতে হবে:
 
-ইংরেজি নির্দেশনার জন্য [README.md](README.md) এবং release notes-এর জন্য [CHANGELOG.md](CHANGELOG.md) দেখুন।
+- GUI workflow ও accessibility
+- PyInstaller EXE এবং Inno Setup installer
+- Printing ও print preview
+- WhatsApp handoff
+- বাস্তব Backup, Restore ও recovery
+- পুরোনো database-এর copy দিয়ে upgrade
+
+বাংলা release notes: `CHANGELOG_v5.0.0_BN.md`। ইংরেজি নির্দেশনার জন্য `README.md` দেখুন।
 
 ## অবদান
 
-উন্নয়নে অবদান স্বাগত। [CONTRIBUTING.md](CONTRIBUTING.md) ও [SECURITY.md](SECURITY.md) পড়ুন। Test-এ শুধু synthetic data ব্যবহার করুন।
+Bug fix ও উন্নয়নে অবদান স্বাগত। `CONTRIBUTING.md` পড়ুন এবং test-এ synthetic data ব্যবহার করুন। Security issue জানানোর নিয়ম `SECURITY.md`-এ আছে।
 
 ## লাইসেন্স
 
-CCMS MIT License-এর অধীনে প্রকাশিত। বিস্তারিত [LICENSE](LICENSE) ফাইলে।
+CCMS MIT License-এর অধীনে প্রকাশিত। বিস্তারিত `LICENSE` ফাইলে।

@@ -1,0 +1,8 @@
+WhatsApp ফিচার সংশোধন
+- Windows-এর default URL handler দিয়ে WhatsApp/Browser খোলার চেষ্টা করে।
+- ব্যর্থ হলে Windows os.startfile fallback ব্যবহার করে।
+- বাংলাদেশের 01XXXXXXXXX নম্বরকে 8801XXXXXXXXX-এ রূপান্তর করে।
+- বার্তা URL-এ সঠিকভাবে encode করা হয়।
+
+নতুন EXE বানাতে build_exe.bat চালান। পুরোনো EXE ব্যবহার করলে এই সংশোধন কার্যকর হবে না।
+WhatsApp-এ বার্তা প্রস্তুত হবে; ব্যবহারকারীকে Send চাপতে হবে।
