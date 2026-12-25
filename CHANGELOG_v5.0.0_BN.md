@@ -17,4 +17,8 @@
 ## যাচাই
 - Python syntax compilation যাচাই করা হয়েছে।
 - ZIP archive integrity যাচাই করা হয়েছে।
-- Windows GUI, EXE/Installer, printing, WhatsApp এবং বাস্তব backup/restore পরীক্ষা Windows পরিবেশে করতে হবে।
+- ব্যবহারকারীর Windows পরীক্ষায় installer সফলভাবে কাজ করেছে।
+- শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি সংগ্রহ, রিসিট, বকেয়া ফি ও রিপোর্টসহ মূল ফিচারগুলো পরীক্ষায় সফল হয়েছে।
+- Backup তৈরি এবং backup থেকে restore—দুটিই সফলভাবে পরীক্ষা করা হয়েছে।
+- পরীক্ষার সময় ব্যবহারকারী কোনো ত্রুটি বা সমস্যা পাননি।
+
