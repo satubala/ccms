@@ -24,6 +24,22 @@
 
 > Only download the installer from this repository's official Releases page. Back up existing application data before installing an update.
 
+## Screenshots
+
+The following screenshots show the CCMS interface. They use the Bengali-language UI.
+
+| Dashboard | Student management |
+| --- | --- |
+| ![CCMS dashboard](docs/Screenshot%202026-12-26%20001841.png) | ![Student management](docs/Screenshot%202026-12-26%20001831.png) |
+
+| Fee collection | Transactions and receipts |
+| --- | --- |
+| ![Fee collection](docs/Screenshot%202026-12-26%20001822.png) | ![Transactions and receipts](docs/Screenshot%202026-12-26%20001813.png) |
+
+| Outstanding fees |
+| --- |
+| ![Outstanding fees](docs/Screenshot%202026-12-26%20001758.png) |
+
 ## Features
 
 - Student records and student-photo management
