@@ -1,17 +1,34 @@
 # CCMS — Coaching Center Management Software
 
-**Version:** 5.0.0  
-**Platform:** Windows 10/11 (64-bit)  
-**Stack:** Python, PySide6, SQLite  
-**Project type:** Offline-first desktop application
+[![Latest release](https://img.shields.io/github/v/release/satubala/ccms?display_name=tag)](https://github.com/satubala/ccms/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-CCMS is a desktop application for coaching-centre administration. The current source includes student records, attendance, fee and payment records, receipts, reports, WhatsApp message sharing, administrator recovery tools, and SQLite backup/restore.
+**CCMS** is an offline-first desktop application for coaching-centre administration, built with Python and PySide6 and using SQLite for local data storage.
 
-## Features in this release
+| Detail | Information |
+| --- | --- |
+| Current release | [v5.0.0](https://github.com/satubala/ccms/releases/tag/v5.0.0) |
+| Platform | Windows 10/11 (64-bit) |
+| Technology | Python 3.13, PySide6, SQLite |
+| Application type | Offline-first desktop software |
+| License | MIT |
+
+## Download and install
+
+**For Windows users:** download the installer from the [latest GitHub Release](https://github.com/satubala/ccms/releases/latest).
+
+1. Open the latest release page.
+2. Download `CCMS_Setup.exe) from the **Assets** section.
+3. Run the installer and follow its instructions.
+4. Launch CCMS after installation.
+
+> Only download the installer from this repository's official Releases page. Back up existing application data before installing an update.
+
+## Features
 
 - Student records and student-photo management
 - Attendance management
-- Fees, payments, outstanding balances and receipts
+- Fee and payment records, outstanding balances and receipts
 - Dashboard, transactions and recycle-bin workflows
 - CSV, Excel and PDF export features
 - WhatsApp payment-message sharing through the system browser
@@ -22,16 +39,19 @@ CCMS is a desktop application for coaching-centre administration. The current so
 - Schema migration ledger
 - Read-only System Health panel for database integrity, foreign-key checks, migration history, disk space, latest backup time and record counts
 
-Feature availability and behavior should be verified on the target Windows environment before production use. System Health is diagnostic and does not automatically repair data.
-
-## Requirements
-
-- Windows 10/11, 64-bit
-- Python 3.13 x64 for running from source/building
-- Dependencies listed in `requirements.txt`
-- Inno Setup 6 or 7 to build the Windows installer
+Feature availability and behavior should be verified on the target Windows environment before production use. The System Health panel is diagnostic; it does not automatically repair data.
 
 ## Run from source
+
+### Requirements
+
+- Windows 10/11, 64-bit
+- Python 3.13 x64
+- Dependencies listed in `requirements.txt`
+
+### Setup
+
+Open PowerShell in the project folder and run:
 
 ```powershell
 py -3.13 -m venv .venv
@@ -43,15 +63,17 @@ python main.py
 
 Alternatively, on Windows, run `run_windows.bat`.
 
-## Build
+## Build the Windows installer
+
+To build the application yourself:
 
 1. Run `build_exe.bat` to create the PyInstaller application folder.
 2. Install Inno Setup 6 or 7.
 3. Run `build_setup.bat` to create `installer_output/CCMS_Setup.exe`.
 
-The build scripts may download packages from PyPI. Review dependency versions and build output before distributing an installer. The repository does not include a prebuilt executable.
+The build scripts may download packages from PyPI. Review dependency versions and build output before distributing an installer. The repository does not include a prebuilt executable in its source files; download the packaged installer from the Releases page.
 
-## Data location and backup
+## Data location and backups
 
 CCMS stores its local application data under:
 
@@ -59,19 +81,29 @@ CCMS stores its local application data under:
 %APPDATA%\CCMS
 ```
 
-This includes the SQLite database, backups, logs and student photos. Before upgrading an existing installation, create a complete backup from within the application and retain the backup separately. Do not delete the application-data folder when updating the program.
+This folder includes the SQLite database, backups, logs and student photos.
 
-**Important:** This is an offline-first, per-computer application. The current release does not provide multi-computer live synchronization or cloud backup. Do not assume that separate installations share data.
+- Create a complete backup from within the application before upgrading.
+- Keep a separate copy of important backups.
+- Do not delete the application-data folder when updating the program.
+
+**Important:** CCMS is an offline-first, per-computer application. The current release does not provide multi-computer live synchronization or cloud backup. Separate installations do not automatically share data.
 
 ## Privacy and security
 
-The database can contain personally identifiable information, student photographs, guardian contact details and payment records. Never commit real databases, backups, logs, recovery files, activation material, or student photos to GitHub. Use synthetic test data only. Keep recovery materials secure and share them only with the intended administrator.
+The database can contain personally identifiable information, student photographs, guardian contact details and payment records.
+
+- Never commit real databases, backups, logs, recovery files, activation material or student photos to GitHub.
+- Use synthetic test data only.
+- Keep recovery materials secure and share them only with the intended administrator.
 
 The application has not yet undergone an independent security audit. Review the source and test it in a non-production environment before using it with real records.
 
 ## Testing status
 
-The release-preparation checks cover source syntax, repository packaging and basic SQLite schema sanity. They do not replace Windows testing. The following still require testing on supported Windows systems:
+The release-preparation checks cover source syntax, repository packaging and basic SQLite schema sanity. They do not replace testing on supported Windows systems.
+
+The following areas still require testing on target Windows computers:
 
 - GUI workflows and accessibility
 - PyInstaller executable and Inno Setup installer
@@ -80,7 +112,12 @@ The release-preparation checks cover source syntax, repository packaging and bas
 - Real backup, restore and recovery scenarios
 - Upgrade behavior using a copy of an existing production database
 
-See `CHANGELOG_v5.0.0_BN.md` for the Bengali release notes. The project also includes `README_BN.md`.
+## Documentation
+
+- [Bengali README](README_BN.md)
+- [Bengali v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Contributing
 
@@ -88,9 +125,10 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md), use s
 
 ## License
 
-CCMS is distributed under the MIT License. See [LICENSE](LICENSE).
+CCMS is distributed under the [MIT License](LICENSE).
 
 ---
 
-**Maintainer/publisher metadata in the application:** Satu Kumar Bala.  
-Please open an issue or pull request for bugs, feature requests and improvements.
+**Maintainer/publisher metadata in the application:** Satu Kumar Bala.
+
+For bugs, feature requests and improvements, please [open an issue](https://github.com/satubala/ccms/issues).
