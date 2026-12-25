@@ -30,15 +30,15 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 
 | Dashboard | Student management |
 | --- | --- |
-| ![CCMS dashboard](docs/Screenshot%202026-12-26%20001841.png) | ![Student management](docs/Screenshot%202026-12-26%20001831.png) |
+| ![CCMS dashboard](docs/due-fees-management.png) | ![Student management](docs/transaction-and-receipt.png) |
 
 | Fee collection | Transactions and receipts |
 | --- | --- |
-| ![Fee collection](docs/Screenshot%202026-12-26%20001822.png) | ![Transactions and receipts](docs/Screenshot%202026-12-26%20001813.png) |
+| ![Fee collection](docs/fee-collection.png) | ![Transactions and receipts](docs/student-management.png) |
 
 | Outstanding fees |
 | --- |
-| ![Outstanding fees](docs/Screenshot%202026-12-26%20001758.png) |
+| ![Outstanding fees](docs/dashboard.png) |
 
 ## Features
 
