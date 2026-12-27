@@ -23,6 +23,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 
+from google_oauth_config import oauth_client_file
+
 SCOPES = [
     "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/userinfo.email",
@@ -37,8 +39,8 @@ def _app_dir() -> Path:
 
 
 def _oauth_client_file() -> Path:
-    # Place a Google OAuth Desktop-app client JSON here during packaging/setup.
-    return _app_dir() / "google_oauth_client.json"
+    # Use the same public Desktop OAuth client config as Google sign-in.
+    return oauth_client_file()
 
 
 def _token_file() -> Path:
