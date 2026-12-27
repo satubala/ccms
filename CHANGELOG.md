@@ -1,13 +1,11 @@
 # Changelog
 
-## 5.0.0
+## Unreleased — Persistent Google Session and resilient Drive backup
 
-- Set application version to 5.0.0.
-- Added a schema migration ledger for release/migration history.
-- Added a read-only System Health panel with SQLite integrity, foreign-key, migration, disk-space, backup-time and record-count diagnostics.
-- Retained the existing student, attendance, fee, payment, receipt, reporting, WhatsApp, recycle-bin, administrator recovery, theme and backup/restore workflows.
-- Updated installer version metadata.
+- Persist the verified Google Admin identity in a Windows DPAPI-protected local session.
+- Keep the administrator signed in across application restarts and temporary network outages; only explicit Logout clears the session.
+- Add an in-app Logout control and audit event.
+- Retain queued database changes and retry Drive backups while the application is running and Drive authorization is configured.
+- Document the session security boundary, Drive account setup, retry behavior, and unencrypted-backup implications.
 
-### Verification limitations
-
-Python source syntax, repository packaging and basic SQLite schema sanity checks were run during release preparation. Windows GUI, EXE/installer, printing, WhatsApp handoff and real backup/restore workflows still require testing on supported Windows systems.
+> This source update is not a packaged Windows installer or a published stable release. Complete Windows end-to-end OAuth, DPAPI, restore, and offline/reconnect tests before promoting it to a release.

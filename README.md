@@ -149,3 +149,18 @@ CCMS is distributed under the [MIT License](LICENSE).
 **Maintainer/publisher metadata in the application:** Satu Kumar Bala.
 
 For bugs, feature requests and improvements, please [open an issue](https://github.com/satubala/ccms/issues).
+
+
+## Google sign-in session and Drive auto-backup
+
+- The first administrator sign-in requires an internet connection and verifies the linked Google account using OpenID Connect.
+- After successful sign-in, CCMS stores only the verified Google account subject and email in a Windows DPAPI-protected local session. It does not store the Google password or OIDC access/refresh tokens.
+- The session persists across app restarts and temporary internet outages. It does not expire automatically. Use **Logout** in the application to clear it; the next launch then requires online Google sign-in.
+- This persistent session is tied to the current Windows user profile. Anyone who can use that same unlocked Windows account can open CCMS, so explicitly log out on shared computers.
+- Google Drive backup authorization is separate from CCMS Google Admin sign-in. Configure it in **Settings → Backup** and verify the displayed Drive account.
+- Meaningful database changes are queued for a debounced full backup. If Drive upload fails or the computer is offline, the pending backup remains queued and the app retries while it is running and Drive is connected.
+- A Drive backup is not client-side encrypted. Anyone with access to the connected Drive account can access its contents.
+
+### OAuth setup
+
+Place the Google Desktop OAuth client JSON at `%APPDATA%\\CCMS\\google_oauth_client.json`. The same Desktop OAuth client configuration is used by the separate sign-in and Drive authorization flows; the authorization scopes remain separate.

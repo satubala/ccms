@@ -89,3 +89,19 @@ Bug fix ও উন্নয়নে অবদান স্বাগত। `CONTRIB
 ## লাইসেন্স
 
 CCMS MIT License-এর অধীনে প্রকাশিত। বিস্তারিত `LICENSE` ফাইলে।
+
+
+## Google Login Session ও Drive Auto Backup
+
+- প্রথমবার Admin Google Sign-In করতে ইন্টারনেট লাগবে।
+- সফল Login-এর পর Windows DPAPI দিয়ে সুরক্ষিত local session থাকবে। অ্যাপ বন্ধ/চালু বা সাময়িক Internet বিচ্ছিন্ন হলেও Logout হবে না।
+- Session-এর মেয়াদ স্বয়ংক্রিয়ভাবে শেষ হবে না। অ্যাপের **Logout** বাটনে চাপলে session মুছে যাবে; পরেরবার অনলাইনে Google Sign-In লাগবে।
+- Google password বা OAuth access/refresh token এই session ফাইলে রাখা হয় না।
+- একই Windows user account ব্যবহার করতে পারলে অন্য কেউও CCMS খুলতে পারে। Shared PC-তে কাজ শেষে Logout করুন।
+- Google Drive Backup-এর account আলাদাভাবে **Settings → Backup** থেকে Connect করতে হবে। সেখানে কোন Drive account যুক্ত আছে তা দেখা যাবে।
+- শিক্ষার্থী, পেমেন্ট, উপস্থিতি ও প্রাসঙ্গিক ডেটা পরিবর্তনে Backup queue হবে। Internet না থাকলে Pending থাকবে; অ্যাপ চালু এবং Drive যুক্ত থাকা অবস্থায় Internet ফিরলে স্বয়ংক্রিয় retry হবে।
+- Drive backup client-side encrypted নয়; Drive account-এ প্রবেশাধিকার থাকলে backup data পড়া সম্ভব।
+
+### Google OAuth Setup
+
+Google Desktop OAuth client JSON ফাইলটি `%APPDATA%\\CCMS\\google_oauth_client.json` স্থানে রাখুন। Admin Sign-In এবং Drive Backup আলাদা authorization scope ব্যবহার করে।
