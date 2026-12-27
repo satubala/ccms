@@ -2,12 +2,13 @@
 
 [![Latest release](https://img.shields.io/github/v/release/satubala/ccms?display_name=tag)](https://github.com/satubala/ccms/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue)](#download-and-install)
 
-**CCMS** is an offline-first desktop application for coaching-centre administration, built with Python and PySide6 and using SQLite for local data storage.
+**CCMS** is an offline-first desktop application for coaching-centre administration. It is built with Python, PySide6 and SQLite, with local data storage and optional Google Drive backup.
 
 | Detail | Information |
 | --- | --- |
-| Current release | [v5.0.0](https://github.com/satubala/ccms/releases/tag/v5.0.0) |
+| Current release | [v5.1.2](https://github.com/satubala/ccms/releases/tag/v5.1.2) |
 | Platform | Windows 10/11 (64-bit) |
 | Technology | Python 3.13, PySide6, SQLite |
 | Application type | Offline-first desktop software |
@@ -15,14 +16,18 @@
 
 ## Download and install
 
-**For Windows users:** download the installer from the [latest GitHub Release](https://github.com/satubala/ccms/releases/latest).
+**Latest stable version: v5.1.2**
 
-1. Open the latest release page.
-2. Download `CCMS_Setup.exe` from the **Assets** section.
-3. Run the installer and follow its instructions.
-4. Launch CCMS after installation.
+[Download CCMS_Setup.exe](https://github.com/satubala/ccms/releases/download/v5.1.2/CCMS_Setup.exe) · [All releases](https://github.com/satubala/ccms/releases)
 
-> Only download the installer from this repository's official Releases page. Back up existing application data before installing an update.
+1. Download `CCMS_Setup.exe` from the official GitHub Releases page.
+2. Run the installer and follow the setup instructions.
+3. Launch CCMS.
+4. Connect to the internet for the first Google administrator sign-in.
+
+The official Windows installer includes the Google OAuth client configuration. End users do not need to create a Google Cloud project, download an OAuth JSON file, or copy OAuth configuration into AppData.
+
+> Download installers only from this repository's Releases page. Before upgrading an existing installation, create and keep a separate backup of your application data.
 
 ## Screenshots
 
@@ -42,26 +47,53 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 
 ## Features
 
+### Coaching-centre management
 - Student records and student-photo management
 - Attendance management
-- Fee and payment records, outstanding balances and receipts
-- Dashboard, transactions and recycle-bin workflows
-- CSV, Excel and PDF export features
+- Fee collection, payment history and outstanding-fee tracking
+- Receipts and transaction records
+- Dashboard and recycle-bin workflows
 - WhatsApp payment-message sharing through the system browser
-- SQLite backup and restore, including a pre-restore safety copy and integrity checks
-- Optional Google Drive backup on local data changes and restore on a replacement PC using the same Google account
-- Google-only administrator sign-in using verified OpenID Connect identity (no local password or recovery-key login)
-- Light, dark and system themes
-- Rotating diagnostic logs
-- Schema migration ledger
-- Read-only System Health panel for database integrity, foreign-key checks, migration history, disk space, latest backup time and record counts
+- CSV, Excel and PDF export features
 
-Feature availability and behavior should be verified on the target Windows environment before production use. The System Health panel is diagnostic; it does not automatically repair data.
+### Local data and reliability
+- Offline-first operation with a local SQLite database
+- Local database backup and restore
+- Pre-restore safety copy and database integrity checks
+- Schema migration ledger
+- Rotating diagnostic logs
+- Read-only System Health panel showing database integrity, foreign-key checks, migration history, disk space, latest backup time and record counts
+- Light, dark and system themes
+
+### Google administrator sign-in
+- Google OpenID Connect is the administrator sign-in method.
+- The first sign-in requires an internet connection and verifies the Google identity.
+- After successful sign-in, the verified local admin session persists across application restarts and temporary internet outages.
+- The local session is protected with Windows DPAPI and stores the verified Google subject ID and email, not the Google password or OIDC access/refresh tokens.
+- The session does not automatically expire. Use **Logout** to clear it; the next launch then requires an online Google sign-in.
+- The session is tied to the current Windows user profile. On shared computers, sign out when finished.
+- Existing databases created before Google sign-in require the previous Admin username/password once to verify ownership and link the Google identity. Legacy password and recovery hashes are removed after successful migration.
+
+### Google Drive backup and restore
+- Drive backup authorization is separate from administrator sign-in.
+- Configure Google Drive in **Settings → Backup** and verify the connected account.
+- CCMS queues a debounced full backup after meaningful local data changes.
+- The backup includes the SQLite database and student photos in one archive.
+- If the computer is offline or an upload fails, the pending backup is retained and retried while CCMS is running and Drive is connected.
+- Restore the backup on a replacement PC using the same Google account.
+- The official Windows installer bundles the OAuth client configuration; end users do not need to supply their own JSON file.
+
+**Important backup limitations**
+- Google Drive backup is backup/restore, not live synchronization between multiple PCs.
+- Automatic upload requires internet access and runs while CCMS is open. Changes made after the last successful upload may be lost if the computer fails before the next upload completes.
+- Backups are not client-side encrypted. Anyone with sufficient access to the connected Google Drive account or backup file may be able to read the contents.
+- Google Drive token data is stored separately under `%APPDATA%\\CCMS`; treat the token file and the Google account as sensitive.
+
+See [Google Drive backup and restore setup](docs/GOOGLE_DRIVE_SETUP.md) for maintainer configuration, backup behavior and security limitations.
 
 ## Run from source
 
 ### Requirements
-
 - Windows 10/11, 64-bit
 - Python 3.13 x64
 - Dependencies listed in `requirements.txt`
@@ -72,7 +104,7 @@ Open PowerShell in the project folder and run:
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python main.py
@@ -88,51 +120,51 @@ To build the application yourself:
 2. Install Inno Setup 6 or 7.
 3. Run `build_setup.bat` to create `installer_output/CCMS_Setup.exe`.
 
-The build scripts may download packages from PyPI. Review dependency versions and build output before distributing an installer. The repository does not include a prebuilt executable in its source files; download the packaged installer from the Releases page.
+The official release workflow prepares the bundled OAuth client configuration from the repository Actions secret `CCMS_GOOGLE_OAUTH_CLIENT_SECRET`, builds the PyInstaller application and creates the Windows installer. The desktop OAuth client configuration is necessarily present in the distributed desktop application; a desktop client secret must not be treated as a confidential server-side secret.
 
 ## Data location and backups
 
-CCMS stores its local application data under:
+CCMS stores local application data under:
 
 ```text
-%APPDATA%\CCMS
+%APPDATA%\\CCMS
 ```
 
-This folder includes the SQLite database, backups, logs and student photos.
+This folder includes the SQLite database, backups, logs, student photos and local authentication/Drive state.
 
 - Create a complete backup from within the application before upgrading.
 - Keep a separate copy of important backups.
 - Do not delete the application-data folder when updating the program.
+- Do not share the Google Drive token file or backup archive.
 
-**Google Drive backup (feature branch):** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
+## Privacy and security
 
-## Administrator sign-in\n\nCCMS uses Google OpenID Connect as its only administrator sign-in method. Each launch requires an online Google sign-in; there is no offline login, local password fallback, Recovery Key login or USB recovery login. The Google identity is verified from Google's signed ID token (issuer, audience, expiry and nonce). The stable Google subject ID, not the email address alone, is bound to the local database.\n\nFor an existing database created before Google sign-in, the previous Admin username/password is requested once during migration to prove ownership. After successful linking, CCMS removes the legacy password and recovery hashes from the database and deletes the default recovery files in `%APPDATA%\\CCMS`. Keep a separate backup before upgrading.\n\n## Privacy and security
+The database and backup archive may contain personally identifiable information, student photographs, guardian contact details and payment records.
 
-The database can contain personally identifiable information, student photographs, guardian contact details and payment records.
-
-- Never commit real databases, backups, logs, recovery files, activation material or student photos to GitHub.
+- Never commit real databases, backups, logs, token files, recovery files, activation material or student photos to GitHub.
 - Use synthetic test data only.
-- Keep recovery materials secure and share them only with the intended administrator.
-
-The application has not yet undergone an independent security audit. Review the source and test it in a non-production environment before using it with real records.
+- Restrict access to the Windows user account and Google account used by CCMS.
+- The application has not undergone an independent security audit. Test it in a non-production environment before using it with real records.
 
 ## Testing status
 
-The release-preparation checks cover source syntax, repository packaging and basic SQLite schema sanity. They do not replace testing on supported Windows systems.
+The v5.1.2 GitHub Actions release workflow completed successfully, including release sanity tests, Windows application packaging and Windows installer creation.
 
-The following areas still require testing on target Windows computers:
+Automated release checks do not replace testing on supported Windows computers. The following areas should be tested on the target environment before production use:
 
 - GUI workflows and accessibility
-- PyInstaller executable and Inno Setup installer
 - Printing and print preview
 - WhatsApp handoff
-- Real backup, restore and recovery scenarios
-- Upgrade behavior using a copy of an existing production database
+- Real Google sign-in and Drive authorization
+- Backup, restore and recovery scenarios
+- Upgrade behavior using a copy of an existing database
+
+The System Health panel is diagnostic; it does not automatically repair data.
 
 ## Documentation
 
 - [Bengali README](README_BN.md)
-- [Bengali v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md)
+- [Google Drive backup and restore setup](docs/GOOGLE_DRIVE_SETUP.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
@@ -149,18 +181,3 @@ CCMS is distributed under the [MIT License](LICENSE).
 **Maintainer/publisher metadata in the application:** Satu Kumar Bala.
 
 For bugs, feature requests and improvements, please [open an issue](https://github.com/satubala/ccms/issues).
-
-
-## Google sign-in session and Drive auto-backup
-
-- The first administrator sign-in requires an internet connection and verifies the linked Google account using OpenID Connect.
-- After successful sign-in, CCMS stores only the verified Google account subject and email in a Windows DPAPI-protected local session. It does not store the Google password or OIDC access/refresh tokens.
-- The session persists across app restarts and temporary internet outages. It does not expire automatically. Use **Logout** in the application to clear it; the next launch then requires online Google sign-in.
-- This persistent session is tied to the current Windows user profile. Anyone who can use that same unlocked Windows account can open CCMS, so explicitly log out on shared computers.
-- Google Drive backup authorization is separate from CCMS Google Admin sign-in. Configure it in **Settings → Backup** and verify the displayed Drive account.
-- Meaningful database changes are queued for a debounced full backup. If Drive upload fails or the computer is offline, the pending backup remains queued and the app retries while it is running and Drive is connected.
-- A Drive backup is not client-side encrypted. Anyone with access to the connected Drive account can access its contents.
-
-### OAuth setup
-
-Place the Google Desktop OAuth client JSON at `%APPDATA%\\CCMS\\google_oauth_client.json`. The same Desktop OAuth client configuration is used by the separate sign-in and Drive authorization flows; the authorization scopes remain separate.
