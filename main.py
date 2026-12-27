@@ -910,6 +910,11 @@ class AdminAuthDialog(QDialog):
                             c.execute('DELETE FROM settings WHERE key=?', (key,))
                         c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
                                   ('GOOGLE_ADMIN_LINKED', identity['email'], datetime.now().isoformat(timespec='seconds')))
+                for legacy_file in ('CCMS_Recovery_Key.txt', 'CCMS_USB_Recovery.json'):
+                    try:
+                        (APP_DIR / legacy_file).unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning('Could not remove legacy recovery file: %s', legacy_file)
             with connect() as c:
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('google_admin_email',?)", (identity['email'],))
                 c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
