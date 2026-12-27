@@ -39,7 +39,7 @@ def _dpapi(data: bytes, *, decrypt: bool) -> bytes:
         )
     else:
         ok = crypt.CryptProtectData(
-            ctypes.byref(source_blob), "CCMS Google Admin session",
+            ctypes.byref(source_blob), ctypes.c_wchar_p("CCMS Google Admin session"),
             ctypes.byref(entropy_blob), None, None, _CRYPTPROTECT_UI_FORBIDDEN,
             ctypes.byref(output_blob)
         )
@@ -48,7 +48,7 @@ def _dpapi(data: bytes, *, decrypt: bool) -> bytes:
     try:
         return ctypes.string_at(output_blob.pbData, output_blob.cbData)
     finally:
-        crypt.LocalFree(output_blob.pbData)
+        ctypes.windll.kernel32.LocalFree(output_blob.pbData)
 
 
 def save_session(sub: str, email: str) -> None:
