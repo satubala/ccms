@@ -43,7 +43,11 @@ class GoogleIdentityTests(unittest.TestCase):
             "email": "admin@example.com",
         })
         args, kwargs = make_flow.call_args
-        self.assertEqual(kwargs["scopes"], ["openid", "email", "profile"])
+        self.assertEqual(kwargs["scopes"], [
+            "openid",
+            "https://www.googleapis.com/auth/userinfo.email",
+            "https://www.googleapis.com/auth/userinfo.profile",
+        ])
         self.assertTrue(kwargs["code_verifier"])
         self.assertEqual(verify_token.call_args.kwargs["audience"],
                          "ccms-test-client.apps.googleusercontent.com")

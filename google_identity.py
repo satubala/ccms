@@ -16,7 +16,11 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 
 from google_oauth_config import oauth_client_file
 
-SCOPES = ["openid", "email", "profile"]
+SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+]
 
 
 def _app_dir() -> Path:
