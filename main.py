@@ -2349,6 +2349,18 @@ class MainWindow(QMainWindow):
             if archive_path:
                 Path(archive_path).unlink(missing_ok=True)
 
+    def closeEvent(self, event):
+        self._cloud_backup_timer.stop()
+        worker = self._cloud_backup_worker
+        if worker is not None and worker.isRunning():
+            # Avoid destroying a live QThread during an in-progress Drive upload.
+            if not worker.wait(60000):
+                info(self, 'Backup চলছে', 'Google Drive backup এখনও চলছে। Upload শেষ হলে আবার CCMS বন্ধ করুন।')
+                event.ignore()
+                self._cloud_backup_timer.start()
+                return
+        super().closeEvent(event)
+
     def backup_full(self):
         path, _ = QFileDialog.getSaveFileName(self, 'সম্পূর্ণ ব্যাকআপ সংরক্ষণ', f'CCMS_Full_Backup_{date.today():%Y%m%d}.zip', 'ZIP Backup (*.zip)')
         if not path:
