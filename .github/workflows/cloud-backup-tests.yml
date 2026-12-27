@@ -6,6 +6,7 @@ on:
       - main
       - feature/google-drive-backup-restore
       - feature/google-primary-login
+      - feature/persistent-google-session-auto-backup
   pull_request:
 
 jobs:
@@ -19,6 +20,6 @@ jobs:
       - name: Install cloud backup dependencies
         run: python -m pip install google-api-python-client google-auth google-auth-oauthlib google-auth-httplib2
       - name: Compile changed Python files
-        run: python -m py_compile main.py cloud_backup.py google_identity.py tests/test_cloud_backup.py tests/test_google_identity.py
+        run: python -m py_compile main.py cloud_backup.py google_identity.py persistent_session.py tests/test_cloud_backup.py tests/test_google_identity.py tests/test_persistent_session.py
       - name: Run cloud backup archive tests
-        run: python -m unittest tests.test_cloud_backup tests.test_google_identity -v
+        run: python -m unittest tests.test_cloud_backup tests.test_google_identity tests.test_persistent_session -v
