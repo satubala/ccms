@@ -50,7 +50,7 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 - WhatsApp payment-message sharing through the system browser
 - SQLite backup and restore, including a pre-restore safety copy and integrity checks
 - Optional Google Drive backup on local data changes and restore on a replacement PC using the same Google account
-- Administrator login with salted PBKDF2 password hashing, recovery key and USB recovery file
+- Google-only administrator sign-in using verified OpenID Connect identity (no local password or recovery-key login)
 - Light, dark and system themes
 - Rotating diagnostic logs
 - Schema migration ledger
@@ -106,7 +106,7 @@ This folder includes the SQLite database, backups, logs and student photos.
 
 **Google Drive backup (feature branch):** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
 
-## Privacy and security
+## Administrator sign-in\n\nCCMS uses Google OpenID Connect as its only administrator sign-in method. Each launch requires an online Google sign-in; there is no offline login, local password fallback, Recovery Key login or USB recovery login. The Google identity is verified from Google's signed ID token (issuer, audience, expiry and nonce). The stable Google subject ID, not the email address alone, is bound to the local database.\n\nFor an existing database created before Google sign-in, the previous Admin username/password is requested once during migration to prove ownership. After successful linking, CCMS removes the legacy password and recovery hashes from the database and deletes the default recovery files in `%APPDATA%\\CCMS`. Keep a separate backup before upgrading.\n\n## Privacy and security
 
 The database can contain personally identifiable information, student photographs, guardian contact details and payment records.
 

@@ -50,7 +50,7 @@ Treat this token file as sensitive. Anyone who obtains it may be able to access 
 3. On the Admin Login screen, choose **Google Drive থেকে পুরোনো ডেটা Restore**.
 4. Sign in to the same Google account and approve access.
 5. CCMS downloads and validates the backup, creates a local safety copy if a database exists, restores the database and photos, then asks you to restart.
-6. Sign in with the administrator credentials that were present in the restored backup.
+6. Sign in with the Google Account linked to that CCMS database. Existing pre-Google installations require one-time verification of the previous Admin username/password to bind the Google identity; the legacy credentials are removed after successful migration.
 
 No separate CCMS Recovery Key is required for Drive restore. The backup is not client-side encrypted: Google Drive's transport and server-side encryption protect it in Google's infrastructure, but a person with sufficient access to the Google account/Drive file may be able to read its contents. Enable 2-Step Verification on the Google account and use a trusted Windows login.
 
@@ -61,3 +61,14 @@ No separate CCMS Recovery Key is required for Drive restore. The backup is not c
 - Automatic backup runs while CCMS is open. A computer that is damaged before its latest upload completes may lose changes made after the last successful cloud backup.
 - The backup archive contains personal data, payment records and student photographs. Restrict Google account access and do not share the backup folder.
 - Test restore on a spare Windows PC with synthetic data before using real student records.
+
+
+## 6. Google-only administrator sign-in
+
+CCMS uses a separate Google OpenID Connect flow for administrator login. It requests only `openid`, `email` and `profile`; it does not reuse the Google Drive backup token as proof of identity. The signed ID token is checked for issuer, audience, expiry, nonce and verified email. CCMS stores the stable Google subject ID and email in the local database, but does not persist the login access/refresh token.
+
+Every application launch requires an internet connection and a fresh Google sign-in. There is no local password fallback, offline sign-in, Recovery Key login or USB recovery login.
+
+For databases created before Google-only login, the existing Admin username/password is requested once during the first Google account binding. On success, legacy password/recovery hashes are removed from the database and the default recovery files under `%APPDATA%\\CCMS` are deleted. If an existing database contains business records but has no legacy Admin credential and no bound Google identity, sign-in is blocked rather than allowing an arbitrary first user to claim the data.
+
+The Google OAuth Desktop client JSON described above is used for both separate flows. Do not commit that file or any token/database/backup to source control.

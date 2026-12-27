@@ -5,6 +5,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from datetime import date, datetime
 import cloud_backup
+import google_identity
 from PySide6.QtCore import Qt, QUrl, QTimer, QPropertyAnimation, QEasingCurve, QVariantAnimation, QSize, QPointF, QThread, Signal
 from PySide6.QtGui import QFont, QTextDocument, QDesktopServices, QPixmap, QIcon, QPainter, QColor, QPen
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog, QPrintPreviewDialog
@@ -818,58 +819,115 @@ class StudentProfileDialog(QDialog):
         close.setObjectName('primary')
         root.addWidget(close, 0, Qt.AlignRight)
 
-def _password_hash(password, salt=None):
-    salt = salt or secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, 310000)
-    return salt.hex(), digest.hex()
-
-def _verify_secret(value, salt_hex, digest_hex):
-    try:
-        _, digest = _password_hash(value, bytes.fromhex(salt_hex))
-        return hmac.compare_digest(digest, digest_hex)
-    except Exception:
-        return False
-
 class AdminAuthDialog(QDialog):
+    """Google-only administrator authentication; no local password fallback."""
+    LEGACY_KEYS = (
+        'admin_username', 'admin_password_salt', 'admin_password_hash',
+        'recovery_key_salt', 'recovery_key_hash',
+        'usb_recovery_salt', 'usb_recovery_hash',
+    )
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('CCMS — Admin Security')
-        self.setMinimumWidth(420)
+        self.setWindowTitle('CCMS — Google Admin Sign-In')
+        self.setMinimumWidth(440)
         self.authenticated = False
-        self.layout_main = QVBoxLayout(self)
-        self.title = QLabel('CCMS Admin')
-        self.title.setAlignment(Qt.AlignCenter)
-        self.title.setObjectName('pageHeading')
-        self.layout_main.addWidget(self.title)
-        self.form = QFormLayout()
-        self.username = QLineEdit()
-        self.password = QLineEdit()
-        self.password.setEchoMode(QLineEdit.Password)
-        self.form.addRow('Admin Username', self.username)
-        self.form.addRow('Password', self.password)
-        self.layout_main.addLayout(self.form)
-        self.message = QLabel('')
+        layout = QVBoxLayout(self)
+        title = QLabel('CCMS Admin')
+        title.setAlignment(Qt.AlignCenter)
+        title.setObjectName('pageHeading')
+        layout.addWidget(title)
+        self.message = QLabel('CCMS ব্যবহার করতে আপনার অনুমোদিত Google Account দিয়ে Sign in করুন।')
         self.message.setWordWrap(True)
-        self.layout_main.addWidget(self.message)
-        self.login_btn = QPushButton('Login')
+        layout.addWidget(self.message)
+        self.login_btn = QPushButton('Sign in with Google')
         self.login_btn.setObjectName('primary')
-        self.login_btn.clicked.connect(self.login_or_setup)
-        self.layout_main.addWidget(self.login_btn)
-        self.recovery_btn = QPushButton('Forgot Password?')
-        self.recovery_btn.clicked.connect(self.recover_password)
-        self.layout_main.addWidget(self.recovery_btn)
+        self.login_btn.clicked.connect(self.sign_in_google)
+        layout.addWidget(self.login_btn)
         self.cloud_restore_btn = QPushButton('Google Drive থেকে পুরোনো ডেটা Restore')
         self.cloud_restore_btn.clicked.connect(self.restore_from_google_drive)
-        self.layout_main.addWidget(self.cloud_restore_btn)
-        self.is_setup = self._admin_exists()
-        if not self.is_setup:
-            self.title.setText('প্রথমবার Admin Setup')
-            self.message.setText('একটি Admin Username ও শক্তিশালী Password তৈরি করুন। পরের ধাপে Recovery Key ও USB Recovery File সংরক্ষণ করতে পারবেন।')
-            self.login_btn.setText('Create Admin Account')
-            self.recovery_btn.hide()
-        else:
-            self.message.setText('আপনার Admin Username ও Password দিয়ে Login করুন।')
-        self.password.returnPressed.connect(self.login_or_setup)
+        layout.addWidget(self.cloud_restore_btn)
+        self.cancel_btn = QPushButton('বন্ধ করুন')
+        self.cancel_btn.clicked.connect(self.reject)
+        layout.addWidget(self.cancel_btn)
+
+    def _settings(self):
+        with connect() as c:
+            return {r['key']: r['value'] for r in c.execute('SELECT key,value FROM settings')}
+
+    def _has_business_data(self):
+        with connect() as c:
+            for table in ('students', 'payments', 'attendance'):
+                if c.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone():
+                    return True
+        return False
+
+    def _verify_legacy_admin_once(self, settings):
+        if not settings.get('admin_password_hash'):
+            return not self._has_business_data()
+        username, ok = QInputDialog.getText(self, 'একবারের Migration যাচাই', 'পুরোনো Admin Username লিখুন:')
+        if not ok:
+            return False
+        password, ok = QInputDialog.getText(self, 'একবারের Migration যাচাই', 'পুরোনো Admin Password লিখুন:', QLineEdit.Password)
+        if not ok:
+            return False
+        valid = (
+            username.strip() == settings.get('admin_username')
+            and _verify_legacy_password(password, settings.get('admin_password_salt', ''), settings.get('admin_password_hash', ''))
+        )
+        if not valid:
+            info(self, 'Migration ব্যর্থ', 'পুরোনো Admin তথ্য সঠিক নয়। Google Account bind করা হয়নি।')
+        return valid
+
+    def sign_in_google(self):
+        self.login_btn.setEnabled(False)
+        self.cloud_restore_btn.setEnabled(False)
+        self.message.setText('Google Sign-In চলছে…')
+        try:
+            settings = self._settings()
+            identity = google_identity.authenticate_google_account()
+            bound_sub = settings.get('google_admin_sub', '')
+            if bound_sub:
+                if not secrets.compare_digest(bound_sub, identity['sub']):
+                    raise PermissionError('এই Google Account CCMS Admin হিসেবে অনুমোদিত নয়।')
+            else:
+                if not self._verify_legacy_admin_once(settings):
+                    raise PermissionError('পুরোনো Admin যাচাই হয়নি; কোনো Google Account যুক্ত করা হয়নি।')
+                with connect() as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    current = {r['key']: r['value'] for r in c.execute(
+                        "SELECT key,value FROM settings WHERE key IN ('google_admin_sub','admin_password_hash')"
+                    )}
+                    if current.get('google_admin_sub'):
+                        if not secrets.compare_digest(current['google_admin_sub'], identity['sub']):
+                            raise PermissionError('অন্য Google Account ইতিমধ্যে Admin হিসেবে যুক্ত হয়েছে।')
+                    else:
+                        if current.get('admin_password_hash') and not settings.get('admin_password_hash'):
+                            raise PermissionError('Admin migration state পরিবর্তিত হয়েছে; আবার চেষ্টা করুন।')
+                        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('google_admin_sub',?)", (identity['sub'],))
+                        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('google_admin_email',?)", (identity['email'],))
+                        for key in self.LEGACY_KEYS:
+                            c.execute('DELETE FROM settings WHERE key=?', (key,))
+                        c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
+                                  ('GOOGLE_ADMIN_LINKED', identity['email'], datetime.now().isoformat(timespec='seconds')))
+                for legacy_file in ('CCMS_Recovery_Key.txt', 'CCMS_USB_Recovery.json'):
+                    try:
+                        (APP_DIR / legacy_file).unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning('Could not remove legacy recovery file: %s', legacy_file)
+            with connect() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('google_admin_email',?)", (identity['email'],))
+                c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
+                          ('GOOGLE_ADMIN_LOGIN', identity['email'], datetime.now().isoformat(timespec='seconds')))
+            self.authenticated = True
+            self.accept()
+        except Exception as exc:
+            logger.warning('Google admin sign-in failed: %s', exc)
+            info(self, 'Google Sign-In ব্যর্থ', str(exc))
+            self.message.setText('অনুমোদিত Google Account দিয়ে আবার চেষ্টা করুন।')
+        finally:
+            self.login_btn.setEnabled(True)
+            self.cloud_restore_btn.setEnabled(True)
 
     def restore_from_google_drive(self):
         if not ask(self, 'Google Drive Restore', 'এই কম্পিউটারের বর্তমান CCMS database Google Drive backup দিয়ে প্রতিস্থাপিত হবে। Continue করবেন?'):
@@ -880,119 +938,13 @@ class AdminAuthDialog(QDialog):
             archive_path = cloud_backup.download_latest_backup()
             cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
             init_db()
-            info(self, 'Restore সম্পন্ন', f'{email} account থেকে CCMS data Restore হয়েছে। CCMS বন্ধ করে আবার চালু করুন; আগের Admin login ব্যবহার করুন।')
+            info(self, 'Restore সম্পন্ন', f'{email} account থেকে CCMS data Restore হয়েছে। অ্যাপ আবার চালু করে Google Admin Account দিয়ে Sign in করুন।')
             self.reject()
         except Exception as exc:
             info(self, 'Google Drive Restore ব্যর্থ', str(exc))
         finally:
             if archive_path:
                 Path(archive_path).unlink(missing_ok=True)
-
-    def _admin_exists(self):
-        with connect() as c:
-            return c.execute("SELECT 1 FROM settings WHERE key='admin_password_hash'").fetchone() is not None
-
-    def login_or_setup(self):
-        username = self.username.text().strip()
-        password = self.password.text()
-        if len(username) < 3 or len(password) < 8:
-            info(self, 'তথ্য প্রয়োজন', 'Username কমপক্ষে ৩ অক্ষর এবং Password কমপক্ষে ৮ অক্ষরের হতে হবে।')
-            return
-        if not self.is_setup:
-            salt, digest = _password_hash(password)
-            recovery_key = secrets.token_urlsafe(24)
-            r_salt, r_hash = _password_hash(recovery_key)
-            usb_token = secrets.token_urlsafe(32)
-            u_salt, u_hash = _password_hash(usb_token)
-            with connect() as c:
-                for key, value in [
-                    ('admin_username', username), ('admin_password_salt', salt), ('admin_password_hash', digest),
-                    ('recovery_key_salt', r_salt), ('recovery_key_hash', r_hash),
-                    ('usb_recovery_salt', u_salt), ('usb_recovery_hash', u_hash)
-                ]:
-                    c.execute('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', (key, value))
-                c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                          ('ADMIN_SETUP', 'প্রথম Admin account তৈরি', datetime.now().isoformat(timespec='seconds')))
-            self._export_recovery_material(recovery_key, usb_token)
-            self.is_setup = True
-            info(self, 'Admin তৈরি হয়েছে', 'Recovery Key ও USB Recovery File নিরাপদে সংরক্ষণ করুন। এগুলো হারালে Password Recovery কঠিন হবে।')
-            self.title.setText('CCMS Admin Login')
-            self.message.setText('Admin Account তৈরি হয়েছে। এখন Login করুন।')
-            self.login_btn.setText('Login')
-            self.password.clear()
-            return
-        with connect() as c:
-            row = {r['key']: r['value'] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('admin_username','admin_password_salt','admin_password_hash')")}
-        if username != row.get('admin_username') or not _verify_secret(password, row.get('admin_password_salt', ''), row.get('admin_password_hash', '')):
-            with connect() as c:
-                c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                          ('ADMIN_LOGIN_FAILED', f'ব্যর্থ চেষ্টা: {username}', datetime.now().isoformat(timespec='seconds')))
-            info(self, 'Login ব্যর্থ', 'Username অথবা Password সঠিক নয়।')
-            return
-        self.authenticated = True
-        with connect() as c:
-            c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                      ('ADMIN_LOGIN', 'Admin সফলভাবে Login করেছেন', datetime.now().isoformat(timespec='seconds')))
-        self.accept()
-
-    def _export_recovery_material(self, recovery_key, usb_token):
-        key_path, _ = QFileDialog.getSaveFileName(self, 'Recovery Key সংরক্ষণ', 'CCMS_Recovery_Key.txt', 'Text File (*.txt)')
-        if not key_path:
-            key_path = str(APP_DIR / 'CCMS_Recovery_Key.txt')
-        with open(key_path, 'w', encoding='utf-8') as f:
-            f.write('CCMS Admin Recovery Key\nKeep this file private and offline.\n\n' + recovery_key + '\n')
-        usb_path, _ = QFileDialog.getSaveFileName(self, 'USB Recovery File সংরক্ষণ', 'CCMS_USB_Recovery.json', 'Recovery File (*.json)')
-        if not usb_path:
-            usb_path = str(APP_DIR / 'CCMS_USB_Recovery.json')
-        with open(usb_path, 'w', encoding='utf-8') as f:
-            json.dump({'app': 'CCMS', 'format': 1, 'recovery_token': usb_token}, f, indent=2)
-        info(self, 'Recovery তথ্য সংরক্ষিত',
-             'Recovery Key ও USB Recovery File সংরক্ষিত হয়েছে।\n\nUSB Recovery File: ' + usb_path +
-             '\nফাইলটি USB ড্রাইভে কপি করে নিরাপদে রাখুন।')
-
-    def recover_password(self):
-        choice, ok = QInputDialog.getItem(self, 'Password Recovery', 'Recovery পদ্ধতি নির্বাচন করুন:',
-                                        ['Recovery Key', 'USB Recovery File'], 0, False)
-        if not ok:
-            return
-        valid = False
-        if choice == 'Recovery Key':
-            key, ok = QInputDialog.getText(self, 'Recovery Key', 'আপনার Recovery Key লিখুন:')
-            if not ok:
-                return
-            with connect() as c:
-                row = {r['key']: r['value'] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('recovery_key_salt','recovery_key_hash')")}
-            valid = _verify_secret(key.strip(), row.get('recovery_key_salt', ''), row.get('recovery_key_hash', ''))
-        else:
-            path, _ = QFileDialog.getOpenFileName(self, 'USB Recovery File নির্বাচন', '', 'Recovery File (*.json)')
-            if not path:
-                return
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                if data.get('app') != 'CCMS' or data.get('format') != 1:
-                    raise ValueError('Invalid recovery file')
-                with connect() as c:
-                    row = {r['key']: r['value'] for r in c.execute("SELECT key,value FROM settings WHERE key IN ('usb_recovery_salt','usb_recovery_hash')")}
-                valid = _verify_secret(data.get('recovery_token', ''), row.get('usb_recovery_salt', ''), row.get('usb_recovery_hash', ''))
-            except Exception:
-                valid = False
-        if not valid:
-            info(self, 'Recovery ব্যর্থ', 'Recovery Key বা USB Recovery File সঠিক নয়।')
-            return
-        new_password, ok = QInputDialog.getText(self, 'নতুন Password', 'নতুন Password দিন (কমপক্ষে ৮ অক্ষর):', QLineEdit.Password)
-        if not ok:
-            return
-        if len(new_password) < 8:
-            info(self, 'Password দুর্বল', 'কমপক্ষে ৮ অক্ষরের Password দিন।')
-            return
-        salt, digest = _password_hash(new_password)
-        with connect() as c:
-            c.execute("UPDATE settings SET value=? WHERE key='admin_password_salt'", (salt,))
-            c.execute("UPDATE settings SET value=? WHERE key='admin_password_hash'", (digest,))
-            c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                      ('ADMIN_PASSWORD_RESET', 'Recovery credential দিয়ে Admin Password reset', datetime.now().isoformat(timespec='seconds')))
-        info(self, 'Password Reset সফল', 'নতুন Password সংরক্ষণ হয়েছে। এখন নতুন Password দিয়ে Login করুন।')
 
 class CloudBackupWorker(QThread):
     completed = Signal(bool, str)
@@ -2534,6 +2486,13 @@ class MainWindow(QMainWindow):
                 info(self, 'সম্পন্ন', 'ব্যাকআপ Restore হয়েছে। অ্যাপ বন্ধ করে আবার চালু করুন।')
             except Exception as e:
                 info(self, 'ব্যর্থ', str(e))
+
+def _verify_legacy_password(password, salt_hex, digest_hex):
+    try:
+        digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), bytes.fromhex(salt_hex), 310000).hex()
+        return hmac.compare_digest(digest, digest_hex)
+    except Exception:
+        return False
 
 def main():
     app = QApplication(sys.argv)

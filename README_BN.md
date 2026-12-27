@@ -5,7 +5,7 @@
 **প্রযুক্তি:** Python, PySide6, SQLite  
 **ধরণ:** Offline-first Desktop Application
 
-CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি ডেস্কটপ সফটওয়্যার। বর্তমান সোর্সে শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি ও পেমেন্ট, রসিদ, রিপোর্ট, WhatsApp-এ বার্তা শেয়ার, অ্যাডমিন রিকভারি এবং SQLite Backup/Restore সুবিধা রয়েছে।
+CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি ডেস্কটপ সফটওয়্যার। বর্তমান সোর্সে শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি ও পেমেন্ট, রসিদ, রিপোর্ট, WhatsApp-এ বার্তা শেয়ার এবং SQLite Backup/Restore সুবিধা রয়েছে।
 
 ## এই রিলিজের ফিচার
 
@@ -16,7 +16,7 @@ CCMS কোচিং সেন্টারের প্রশাসনিক ক
 - CSV, Excel ও PDF Export
 - সিস্টেম ব্রাউজারের মাধ্যমে WhatsApp পেমেন্ট বার্তা শেয়ার
 - SQLite Backup ও Restore; Restore-এর আগে safety copy এবং integrity check
-- Salted PBKDF2 password hash, Recovery Key ও USB Recovery File-সহ Admin Login
+- Google OpenID Connect-ভিত্তিক একমাত্র Admin Login; Local Password, Recovery Key বা USB Recovery Login নেই
 - Light, Dark ও System theme
 - Rotating diagnostic log
 - Schema migration ledger
@@ -63,7 +63,7 @@ CCMS-এর local application data থাকে:
 
 **গুরুত্বপূর্ণ:** এটি offline-first এবং প্রতি কম্পিউটারভিত্তিক অ্যাপ। বর্তমান রিলিজে একাধিক কম্পিউটারের live synchronization বা cloud backup নেই।
 
-## গোপনীয়তা ও নিরাপত্তা
+## Admin Login\n\nCCMS চালু করতে প্রতিবার অনলাইনে অনুমোদিত Google Account দিয়ে Sign in করতে হবে। Offline Login বা Local Password fallback নেই। Google-এর signed ID token-এর issuer, audience, expiry ও nonce যাচাই করা হয়; email নয়, স্থায়ী Google subject ID দিয়ে Admin account bind করা হয়।\n\nপুরোনো installation-এ প্রথম Google linking-এর সময় একবার আগের Admin username/password দিয়ে ownership যাচাই করতে হবে। সফল হলে database থেকে পুরোনো password ও recovery hash মুছে ফেলা হয় এবং `%APPDATA%\\CCMS`-এর default recovery files সরানো হয়। Upgrade-এর আগে আলাদা backup রাখুন।\n\n## গোপনীয়তা ও নিরাপত্তা
 
 Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। বাস্তব database, backup, log, recovery file বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না। Test-এর জন্য কৃত্রিম (synthetic) data ব্যবহার করুন। Recovery material নিরাপদে রাখুন।
 
