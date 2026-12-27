@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -71,6 +72,42 @@ class CloudBackupArchiveTests(unittest.TestCase):
                 cloud_backup.restore_backup_archive(
                     archive, root / "target.db", root / "photos", verify_database_file
                 )
+
+
+    def test_upload_closes_archive_stream_before_temp_directory_cleanup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            db_path = root / "database.db"
+            db_path.write_bytes(b"placeholder")
+            photo_dir = root / "photos"
+            photo_dir.mkdir()
+            service = mock.Mock()
+            service.files.return_value.create.return_value.execute.return_value = {
+                "id": "drive-file-id",
+                "name": cloud_backup.BACKUP_FILE_NAME,
+            }
+            captured = {}
+
+            class FakeMediaUpload:
+                def __init__(self, stream, **kwargs):
+                    captured["stream"] = stream
+
+            def make_archive(db, photos, archive_path):
+                captured["archive_path"] = archive_path
+                archive_path.write_bytes(b"synthetic-zip-content")
+
+            with (
+                mock.patch.object(cloud_backup, "_service", return_value=service),
+                mock.patch.object(cloud_backup, "_folder_id", return_value="folder-id"),
+                mock.patch.object(cloud_backup, "_backup_file_id", return_value=None),
+                mock.patch.object(cloud_backup, "_make_archive", side_effect=make_archive),
+                mock.patch.object(cloud_backup, "MediaIoBaseUpload", FakeMediaUpload),
+            ):
+                result = cloud_backup.upload_latest_backup(db_path, photo_dir)
+
+            self.assertEqual(result["id"], "drive-file-id")
+            self.assertTrue(captured["stream"].closed)
+            self.assertFalse(captured["archive_path"].exists())
 
 
 if __name__ == "__main__":
