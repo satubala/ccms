@@ -224,7 +224,7 @@ def init_db():
                     BEGIN
                         INSERT INTO settings(key,value) VALUES('cloud_backup_dirty','1')
                         ON CONFLICT(key) DO UPDATE SET value='1';
-                        INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now'))
+                        INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now','localtime'))
                         ON CONFLICT(key) DO UPDATE SET value=excluded.value;
                     END
                 """)
@@ -242,7 +242,7 @@ def init_db():
                 BEGIN
                     INSERT INTO settings(key,value) VALUES('cloud_backup_dirty','1')
                     ON CONFLICT(key) DO UPDATE SET value='1';
-                    INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now'))
+                    INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now','localtime'))
                     ON CONFLICT(key) DO UPDATE SET value=excluded.value;
                 END
             """)
@@ -1012,7 +1012,7 @@ class MainWindow(QMainWindow):
         self._minimizing = False
         self._cloud_backup_worker = None
         self._cloud_backup_timer = QTimer(self)
-        self._cloud_backup_timer.setInterval(5000)
+        self._cloud_backup_timer.setInterval(15000)
         self._cloud_backup_timer.timeout.connect(self.process_cloud_backup)
         self._cloud_backup_timer.start()
         self.setWindowTitle(f'{APP_SHORT} — Coaching Center')
@@ -2073,6 +2073,17 @@ class MainWindow(QMainWindow):
         sec_title = QLabel('ব্যাকআপ ও Export')
         sec_title.setObjectName('chartTitle')
         io_lay.addWidget(sec_title)
+        with connect() as c:
+            cloud_cfg = {r['key']: r['value'] for r in c.execute(
+                "SELECT key,value FROM settings WHERE key IN ('cloud_backup_email','cloud_backup_last_sync','cloud_backup_last_error')"
+            )}
+        cloud_email = cloud_cfg.get('cloud_backup_email') or 'Not connected'
+        cloud_last = cloud_cfg.get('cloud_backup_last_sync') or 'No successful cloud backup yet'
+        cloud_error = cloud_cfg.get('cloud_backup_last_error') or ''
+        cloud_status = QLabel(f'Google Drive: {cloud_email}\\nLast successful backup: {cloud_last}' + (f'\\nLast error: {cloud_error}' if cloud_error else ''))
+        cloud_status.setWordWrap(True)
+        cloud_status.setObjectName('chartSubtitle')
+        io_lay.addWidget(cloud_status)
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
@@ -2080,6 +2091,7 @@ class MainWindow(QMainWindow):
             ('Google Drive Connect', self.connect_google_drive),
             ('Google Drive Backup Now', self.backup_now),
             ('Google Drive Restore', self.restore_from_google_drive),
+            ('Google Drive Disconnect', self.disconnect_google_drive),
             ('সম্পূর্ণ ZIP ব্যাকআপ', self.backup_full),
             ('SQLite DB', self.backup_db),
             ('ZIP Restore', self.restore_full),
@@ -2240,6 +2252,15 @@ class MainWindow(QMainWindow):
             info(self, 'Google Drive Connected', f'{email} account যুক্ত হয়েছে। প্রথম backup তৈরি ও upload হবে।')
         except Exception as exc:
             info(self, 'Google Drive Connection ব্যর্থ', str(exc))
+
+    def disconnect_google_drive(self):
+        if not ask(self, 'Google Drive Disconnect', 'এই কম্পিউটার থেকে Google Drive token সরানো হবে। স্থানীয় CCMS data অক্ষত থাকবে। Continue করবেন?'):
+            return
+        cloud_backup.disconnect_google_drive()
+        with connect() as c:
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_email','')")
+        info(self, 'Disconnected', 'Google Drive account disconnect হয়েছে। স্থানীয় data মুছে ফেলা হয়নি।')
+        self.settings_page()
 
     def backup_now(self):
         if not cloud_backup.has_saved_credentials():
