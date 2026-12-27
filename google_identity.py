@@ -14,6 +14,8 @@ from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 from google_auth_oauthlib.flow import InstalledAppFlow
 
+from google_oauth_config import oauth_client_file
+
 SCOPES = ["openid", "email", "profile"]
 
 
@@ -22,7 +24,7 @@ def _app_dir() -> Path:
 
 
 def _client_file() -> Path:
-    return _app_dir() / "google_oauth_client.json"
+    return oauth_client_file()
 
 
 def authenticate_google_account() -> dict[str, str]:

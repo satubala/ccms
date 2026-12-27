@@ -2,37 +2,29 @@
 
 CCMS uses the same Google account to store and retrieve one complete backup archive. It does **not** perform live multi-PC synchronization.
 
-## 1. Enable the Google Drive API
+## 1. Google Cloud setup (maintainers only)
+
+This section is for the CCMS project maintainer who prepares official builds. End users installing the official Windows installer can skip this section; the installer already includes the OAuth client configuration.
 
 1. Open Google Cloud Console and create/select the project used for CCMS.
 2. Enable **Google Drive API**.
 3. Configure the OAuth consent screen and add intended test users while the app is in testing.
 4. Create an OAuth client ID with application type **Desktop app**.
-5. Download the client JSON file.
+5. Download the client JSON file for configuring the build pipeline.
 
-## 2. Install the OAuth client file
+## 2. OAuth client configuration
 
-Create this folder if it does not exist:
+The official Windows installer bundles the CCMS Google Desktop OAuth client configuration. End users do **not** need to create a Google Cloud project, download a JSON file, or copy anything into `%APPDATA%\\CCMS`.
 
-```text
-%APPDATA%\CCMS
-```
+The build pipeline creates this configuration from the repository's `CCMS_GOOGLE_OAUTH_CLIENT_SECRET` Actions secret and the public Desktop client ID. The resulting desktop application necessarily contains the installed-app OAuth client configuration; a desktop client secret cannot be treated as a confidential server-side secret.
 
-Copy the downloaded JSON file there and rename it:
+The Google Drive authorization token is stored separately at:
 
 ```text
-google_oauth_client.json
+%APPDATA%\\CCMS\\google_drive_token.json
 ```
 
-Do not put a real OAuth client file, token file, database, or backup in the source repository. The desktop OAuth client ID is not a confidential server secret, but the downloaded file and app configuration should still be managed deliberately.
-
-The first Google Drive connection opens Google's browser sign-in and consent flow. CCMS stores the resulting refresh/access token in:
-
-```text
-%APPDATA%\CCMS\google_drive_token.json
-```
-
-Treat this token file as sensitive. Anyone who obtains it may be able to access the CCMS backup files available to this app. Sign out/disconnect on shared computers.
+Treat this token file as sensitive. Anyone who obtains it may be able to access the CCMS backup files available to this app. Disconnect Google Drive on shared computers.
 
 ## 3. How backup works
 
@@ -67,8 +59,8 @@ No separate CCMS Recovery Key is required for Drive restore. The backup is not c
 
 CCMS uses a separate Google OpenID Connect flow for administrator login. It requests only `openid`, `email` and `profile`; it does not reuse the Google Drive backup token as proof of identity. The signed ID token is checked for issuer, audience, expiry, nonce and verified email. CCMS stores the stable Google subject ID and email in the local database, but does not persist the login access/refresh token.
 
-Every application launch requires an internet connection and a fresh Google sign-in. There is no local password fallback, offline sign-in, Recovery Key login or USB recovery login.
+After the first successful online Google sign-in, the verified local admin session can resume offline according to the persistent-session behavior. Explicit Logout clears that local session.
 
-For databases created before Google-only login, the existing Admin username/password is requested once during the first Google account binding. On success, legacy password/recovery hashes are removed from the database and the default recovery files under `%APPDATA%\\CCMS` are deleted. If an existing database contains business records but has no legacy Admin credential and no bound Google identity, sign-in is blocked rather than allowing an arbitrary first user to claim the data.
+For databases created before Google-only login, the existing Admin username/password is requested once during the first Google account binding. On success, legacy password/recovery hashes are removed from the database and the default recovery files under `%APPDATA%\\CCMS` are deleted.
 
-The Google OAuth Desktop client JSON described above is used for both separate flows. Do not commit that file or any token/database/backup to source control.
+The bundled Desktop OAuth client configuration is shared by the two separate flows; their scopes and token storage remain separate. Do not commit user token files, databases, or backups to source control.

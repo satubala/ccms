@@ -1,6 +1,9 @@
 name: Build and publish CCMS
 
 on:
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
   push:
     branches:
@@ -33,10 +36,28 @@ jobs:
       - name: Run release sanity tests
         run: python -m unittest discover -s tests -v
 
+      - name: Prepare bundled Google OAuth client configuration
+        shell: pwsh
+        env:
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.CCMS_GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GOOGLE_OAUTH_CLIENT_SECRET)) { throw "Missing repository secret CCMS_GOOGLE_OAUTH_CLIENT_SECRET" }
+          New-Item -ItemType Directory -Force -Path "build_config" | Out-Null
+          $config = @{
+            installed = @{
+              client_id = "221454555392-l57q20972fljk9fjnj27jbhqp28hq5d3.apps.googleusercontent.com"
+              client_secret = $env:GOOGLE_OAUTH_CLIENT_SECRET
+              auth_uri = "https://accounts.google.com/o/oauth2/auth"
+              token_uri = "https://oauth2.googleapis.com/token"
+              redirect_uris = @("http://localhost")
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path "build_config/google_oauth_client.json" -Value $config -Encoding utf8
+
       - name: Build Windows application
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" main.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" --add-data "build_config\google_oauth_client.json;build_config" main.py
           if (!(Test-Path "dist\CCMS\CCMS.exe")) { throw "PyInstaller did not produce dist\CCMS\CCMS.exe" }
 
       - name: Install Inno Setup
