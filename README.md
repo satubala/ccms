@@ -49,6 +49,7 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 - CSV, Excel and PDF export features
 - WhatsApp payment-message sharing through the system browser
 - SQLite backup and restore, including a pre-restore safety copy and integrity checks
+- Optional Google Drive backup on local data changes and restore on a replacement PC using the same Google account
 - Administrator login with salted PBKDF2 password hashing, recovery key and USB recovery file
 - Light, dark and system themes
 - Rotating diagnostic logs
@@ -103,7 +104,7 @@ This folder includes the SQLite database, backups, logs and student photos.
 - Keep a separate copy of important backups.
 - Do not delete the application-data folder when updating the program.
 
-**Important:** CCMS is an offline-first, per-computer application. The current release does not provide multi-computer live synchronization or cloud backup. Separate installations do not automatically share data.
+**Google Drive backup (feature branch):** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
 
 ## Privacy and security
 
