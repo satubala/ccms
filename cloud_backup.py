@@ -26,6 +26,7 @@ from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 from google_oauth_config import oauth_client_file
 
 SCOPES = [
+    "openid",
     "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/userinfo.email",
 ]
