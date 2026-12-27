@@ -89,8 +89,12 @@ class BackupTests(unittest.TestCase):
 
 class CoreWorkflowDatabaseTests(unittest.TestCase):
     def setUp(self):
+        # Do not depend on ReleaseSanityTests.setUpClass having run first:
+        # unittest orders test classes alphabetically, so this class may run earlier.
+        source = SOURCE.read_text(encoding="utf-8")
+        tree = ast.parse(source)
         schema_node = next(
-            node.value for node in ReleaseSanityTests.tree.body
+            node.value for node in tree.body
             if isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id == "SCHEMA"
                     for target in node.targets)
