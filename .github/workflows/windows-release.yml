@@ -54,7 +54,7 @@ jobs:
       - name: Build Windows application
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" main.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" --add-data "build_config\google_oauth_client.json;build_config" main.py
           if (!(Test-Path "dist\CCMS\CCMS.exe")) { throw "PyInstaller did not produce dist\CCMS\CCMS.exe" }
 
       - name: Install Inno Setup
