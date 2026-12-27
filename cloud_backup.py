@@ -94,6 +94,10 @@ def connected_email() -> str:
     return (profile.get("user") or {}).get("emailAddress", "")
 
 
+def has_saved_credentials() -> bool:
+    return _token_file().exists()
+
+
 def disconnect_google_drive() -> None:
     try:
         _token_file().unlink(missing_ok=True)
