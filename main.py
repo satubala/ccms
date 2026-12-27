@@ -6,6 +6,7 @@ from pathlib import Path
 from datetime import date, datetime
 import cloud_backup
 import google_identity
+import persistent_session
 from PySide6.QtCore import Qt, QUrl, QTimer, QPropertyAnimation, QEasingCurve, QVariantAnimation, QSize, QPointF, QThread, Signal
 from PySide6.QtGui import QFont, QTextDocument, QDesktopServices, QPixmap, QIcon, QPainter, QColor, QPen
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog, QPrintPreviewDialog
@@ -919,6 +920,7 @@ class AdminAuthDialog(QDialog):
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('google_admin_email',?)", (identity['email'],))
                 c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
                           ('GOOGLE_ADMIN_LOGIN', identity['email'], datetime.now().isoformat(timespec='seconds')))
+            persistent_session.save_session(identity['sub'], identity['email'])
             self.authenticated = True
             self.accept()
         except Exception as exc:
@@ -1063,6 +1065,11 @@ class MainWindow(QMainWindow):
         self.theme_btn.setCursor(Qt.PointingHandCursor)
         self.theme_btn.clicked.connect(self.toggle_theme_quick)
         top.addWidget(self.theme_btn)
+        self.logout_btn = QPushButton('Logout')
+        self.logout_btn.setObjectName('winBtn')
+        self.logout_btn.setToolTip('Google Admin session থেকে Logout')
+        self.logout_btn.clicked.connect(self.logout)
+        top.addWidget(self.logout_btn)
         self.today = QLabel(date.today().strftime('%d %B %Y'))
         self.today.setObjectName('date')
         top.addWidget(self.today)
@@ -1104,6 +1111,19 @@ class MainWindow(QMainWindow):
         self.dashboard()
         self.set_theme(self.theme_mode, persist=False)
         self.update_responsive()
+
+    def logout(self):
+        if not ask(self, 'Logout', 'এই কম্পিউটারে সংরক্ষিত Google Admin session মুছে ফেলা হবে। পরেরবার চালু করতে অনলাইনে Google Sign-In করতে হবে। Logout করবেন?'):
+            return
+        try:
+            persistent_session.clear_session()
+            with connect() as c:
+                c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
+                          ('GOOGLE_ADMIN_LOGOUT', 'Persistent Google Admin session cleared', datetime.now().isoformat(timespec='seconds')))
+            info(self, 'Logout সম্পন্ন', 'আপনি Logout করেছেন। পরেরবার Google Account দিয়ে Sign in করতে হবে।')
+            self.close()
+        except Exception as exc:
+            info(self, 'Logout ব্যর্থ', str(exc))
 
     def minimize_app(self):
         self._minimizing = True
@@ -2504,9 +2524,23 @@ def main():
     apply_app_theme(app, load_theme_mode())
     if LOGO_PATH.exists():
         app.setWindowIcon(QIcon(str(LOGO_PATH)))
-    auth = AdminAuthDialog()
-    if auth.exec() != QDialog.Accepted or not auth.authenticated:
-        sys.exit(0)
+    session = persistent_session.load_session()
+    session_valid = False
+    if session:
+        with connect() as c:
+            row = c.execute("SELECT value FROM settings WHERE key='google_admin_sub'").fetchone()
+        bound_sub = row['value'] if row else ''
+        session_valid = bool(bound_sub and secrets.compare_digest(bound_sub, session.get('sub', '')))
+        if session_valid:
+            with connect() as c:
+                c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
+                          ('GOOGLE_ADMIN_SESSION_RESUMED', session.get('email', ''), datetime.now().isoformat(timespec='seconds')))
+        else:
+            persistent_session.clear_session()
+    if not session_valid:
+        auth = AdminAuthDialog()
+        if auth.exec() != QDialog.Accepted or not auth.authenticated:
+            sys.exit(0)
     try:
         automatic_backup()
         w = MainWindow()
