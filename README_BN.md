@@ -1,41 +1,103 @@
 # CCMS — Coaching Center Management Software
 
-**সংস্করণ:** 5.0.0  
+**সর্বশেষ Stable সংস্করণ:** [v5.1.1](https://github.com/satubala/ccms/releases/tag/v5.1.1)  
 **প্ল্যাটফর্ম:** Windows 10/11 (64-bit)  
-**প্রযুক্তি:** Python, PySide6, SQLite  
-**ধরণ:** Offline-first Desktop Application
+**প্রযুক্তি:** Python 3.13, PySide6, SQLite  
+**ধরণ:** Offline-first Desktop Application  
+**লাইসেন্স:** MIT
 
-CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি ডেস্কটপ সফটওয়্যার। বর্তমান সোর্সে শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি ও পেমেন্ট, রসিদ, রিপোর্ট, WhatsApp-এ বার্তা শেয়ার এবং SQLite Backup/Restore সুবিধা রয়েছে।
+CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি Windows ডেস্কটপ সফটওয়্যার। ডেটা স্থানীয় SQLite database-এ সংরক্ষিত হয়।
 
-## এই রিলিজের ফিচার
+## ডাউনলোড ও ইনস্টল
+
+[সর্বশেষ GitHub Release](https://github.com/satubala/ccms/releases/latest) থেকে `CCMS_Setup.exe` ডাউনলোড করুন।
+
+1. Releases পেজ খুলুন।
+2. সর্বশেষ release-এর **Assets** থেকে `CCMS_Setup.exe` ডাউনলোড করুন।
+3. Installer চালিয়ে নির্দেশনা অনুসরণ করুন।
+4. CCMS চালু করুন।
+
+শুধু এই repository-এর official Releases পেজ থেকে installer ডাউনলোড করুন। Update করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন এবং আলাদা কপি রাখুন। Update করার সময় application-data folder মুছবেন না।
+
+## প্রধান ফিচার
 
 - শিক্ষার্থী ও শিক্ষার্থীর ছবি ব্যবস্থাপনা
 - উপস্থিতি ব্যবস্থাপনা
-- ফি, পেমেন্ট, বকেয়া ও রসিদ
+- ফি আদায়, পেমেন্ট, বকেয়া ও রসিদ
 - Dashboard, লেনদেন এবং Recycle Bin
 - CSV, Excel ও PDF Export
 - সিস্টেম ব্রাউজারের মাধ্যমে WhatsApp পেমেন্ট বার্তা শেয়ার
 - SQLite Backup ও Restore; Restore-এর আগে safety copy এবং integrity check
-- Google OpenID Connect-ভিত্তিক একমাত্র Admin Login; Local Password, Recovery Key বা USB Recovery Login নেই
+- যাচাইকৃত Google OpenID Connect পরিচয়ের মাধ্যমে Google-only Admin Sign-In
+- অ্যাপ Restart এবং সাময়িক Internet বিচ্ছিন্নতার পরও Admin session বজায় থাকা
+- ঐচ্ছিক Google Drive backup; সংযোগ না থাকলে backup queue-তে রাখা এবং পরে retry
 - Light, Dark ও System theme
-- Rotating diagnostic log
-- Schema migration ledger
-- Read-only System Health panel: database integrity, foreign-key check, migration history, disk space, সর্বশেষ backup time এবং record count
+- Rotating diagnostic log এবং schema migration ledger
+- Read-only System Health panel: database integrity, foreign-key check, migration history, disk space, সর্বশেষ backup time ও record count
 
-System Health শুধু তথ্য দেখায়; এটি স্বয়ংক্রিয়ভাবে ডেটা repair করে না। বাস্তব ব্যবহারের আগে Windows-এ সব workflow পরীক্ষা করুন।
+**Google Drive সুবিধাটি Backup/Restore; এটি একাধিক কম্পিউটারের Live Sync নয়।** প্রতিটি কম্পিউটারের নিজস্ব local database থাকে। প্রয়োজনে Drive backup অন্য কম্পিউটারে Restore করা যায়।
 
-## প্রয়োজনীয়তা
+## Admin Sign-In ও Offline ব্যবহার
+
+- প্রথমবার Admin Sign-In করতে Internet connection এবং অনুমোদিত Google account প্রয়োজন।
+- সফল Sign-In-এর পর যাচাইকৃত Google subject ID ও email Windows DPAPI-সুরক্ষিত local session-এ রাখা হয়।
+- অ্যাপ বন্ধ করে আবার চালু করলেও এবং সাময়িক Internet না থাকলেও session বজায় থাকে। Session স্বয়ংক্রিয়ভাবে expire হয় না।
+- CCMS-এর **Logout** বাটনে চাপলে local session মুছে যায়। এরপর পরেরবার চালু করতে online Google Sign-In লাগবে।
+- Local session-এ Google password বা Google OAuth access/refresh token রাখা হয় না।
+- Session বর্তমান Windows user profile-এর সঙ্গে যুক্ত। একই unlocked Windows account ব্যবহার করতে পারলে অন্য কেউও CCMS খুলতে পারে; Shared PC-তে কাজ শেষে Logout করুন।
+
+## Google Drive Backup সেটআপ
+
+Google Drive Backup, Admin Sign-In থেকে আলাদাভাবে configure করতে হয়।
+
+1. অনুমোদিত Google Admin account দিয়ে CCMS-এ Sign-In করুন।
+2. **Settings → Backup** (Backup Settings) খুলুন।
+3. Google Desktop OAuth client দিয়ে Google Drive Connect ও authorize করুন।
+4. Settings-এ প্রদর্শিত connected Drive account যাচাই করুন।
+
+গুরুত্বপূর্ণ local data পরিবর্তন হলে backup queue-তে যোগ হয়। Drive connected এবং Internet চালু থাকলে CCMS backup upload করে। Internet না থাকলে বা upload ব্যর্থ হলে pending backup queue-তে থাকে; অ্যাপ চালু এবং Drive connected থাকা অবস্থায় পরে স্বয়ংক্রিয়ভাবে retry হয়। অ্যাপ চালুর সময়ও backup attempt করা হয়।
+
+**নিরাপত্তা:** Drive backup client-side encrypted নয়। Connected Google Drive account-এ যাদের access আছে, তারা backup-এর তথ্য পড়তে পারে। Google account এবং Windows user account নিরাপদ রাখুন।
+
+### Google OAuth Configuration
+
+Google Desktop OAuth client JSON ফাইলটি এখানে রাখতে হবে:
+
+```text
+%APPDATA%\\CCMS\\google_oauth_client.json
+```
+
+Admin Sign-In এবং Drive Backup আলাদা authorization scope ব্যবহার করে। OAuth client configuration গোপন রাখুন এবং GitHub-এ commit করবেন না।
+
+## ডেটা কোথায় থাকে ও Backup নিরাপত্তা
+
+CCMS-এর local application data থাকে:
+
+```text
+%APPDATA%\\CCMS
+```
+
+এই folder-এ SQLite database, backup, log, শিক্ষার্থীর ছবি এবং সুরক্ষিত local Admin session file থাকে।
+
+- Update বা অন্য কম্পিউটারে স্থানান্তরের আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন।
+- গুরুত্বপূর্ণ backup-এর আলাদা কপি রাখুন।
+- Update করার সময় application-data folder মুছবেন না।
+- বাস্তব database, backup, log, OAuth client file, session file বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না।
+- Development ও test-এ synthetic data ব্যবহার করুন।
+
+## Source থেকে চালানো
+
+### প্রয়োজনীয়তা
 
 - Windows 10/11, 64-bit
-- সোর্স থেকে চালানো/বিল্ড করার জন্য Python 3.13 x64
+- Python 3.13 x64
 - `requirements.txt`-এ থাকা dependency
-- Windows installer তৈরির জন্য Inno Setup 6 অথবা 7
 
-## সোর্স থেকে চালানো
+PowerShell-এ project folder খুলে চালান:
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python main.py
@@ -43,44 +105,31 @@ python main.py
 
 Windows-এ বিকল্পভাবে `run_windows.bat` চালানো যায়।
 
-## Build
+## Windows Installer Build
 
 1. `build_exe.bat` চালিয়ে PyInstaller application folder তৈরি করুন।
 2. Inno Setup 6 অথবা 7 ইনস্টল করুন।
 3. `build_setup.bat` চালিয়ে `installer_output/CCMS_Setup.exe` তৈরি করুন।
 
-Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency এবং build output যাচাই করুন। Repository-তে prebuilt EXE নেই।
+Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency ও build output যাচাই করুন। Prebuilt installer পেতে Releases পেজ ব্যবহার করুন।
 
-## ডেটা কোথায় থাকে ও Backup
+## গোপনীয়তা, নিরাপত্তা ও ব্যবহারসংক্রান্ত নোট
 
-CCMS-এর local application data থাকে:
+Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। এসব তথ্য যে Windows account ও Google Drive account-এ রাখা হয়, সেগুলোর access সীমিত রাখুন।
 
-```text
-%APPDATA%\CCMS
-```
+এই সফটওয়্যার এখনো স্বাধীন security audit-এর মধ্য দিয়ে যায়নি। Production-এ ব্যবহারের আগে test database-এর copy দিয়ে upgrade, backup ও restore পরীক্ষা করুন। System Health panel শুধু তথ্য দেখায়; এটি স্বয়ংক্রিয়ভাবে data repair করে না।
 
-এখানে SQLite database, backup, log এবং শিক্ষার্থীর ছবি সংরক্ষিত হয়। পুরোনো installation upgrade করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন এবং আলাদা নিরাপদ স্থানে রাখুন। আপডেটের সময় application-data folder মুছবেন না।
+## পরীক্ষা
 
-**গুরুত্বপূর্ণ:** এটি offline-first এবং প্রতি কম্পিউটারভিত্তিক অ্যাপ। বর্তমান রিলিজে একাধিক কম্পিউটারের live synchronization বা cloud backup নেই।
+Automated checks নির্বাচিত source, release-sanity, session এবং backup workflow পরীক্ষা করে। এগুলো target Windows computer-এ হাতে-কলমে পরীক্ষার বিকল্প নয়। Production-এ ব্যবহারের আগে নিরাপদ test database দিয়ে GUI, printing, WhatsApp handoff, installer upgrade এবং বাস্তব backup/restore পরীক্ষা করুন।
 
-## Admin Login\n\nCCMS চালু করতে প্রতিবার অনলাইনে অনুমোদিত Google Account দিয়ে Sign in করতে হবে। Offline Login বা Local Password fallback নেই। Google-এর signed ID token-এর issuer, audience, expiry ও nonce যাচাই করা হয়; email নয়, স্থায়ী Google subject ID দিয়ে Admin account bind করা হয়।\n\nপুরোনো installation-এ প্রথম Google linking-এর সময় একবার আগের Admin username/password দিয়ে ownership যাচাই করতে হবে। সফল হলে database থেকে পুরোনো password ও recovery hash মুছে ফেলা হয় এবং `%APPDATA%\\CCMS`-এর default recovery files সরানো হয়। Upgrade-এর আগে আলাদা backup রাখুন।\n\n## গোপনীয়তা ও নিরাপত্তা
+## ডকুমেন্টেশন
 
-Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। বাস্তব database, backup, log, recovery file বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না। Test-এর জন্য কৃত্রিম (synthetic) data ব্যবহার করুন। Recovery material নিরাপদে রাখুন।
-
-এই সফটওয়্যার এখনো স্বাধীন security audit-এর মধ্য দিয়ে যায়নি। বাস্তব তথ্য ব্যবহারের আগে source review করুন এবং production-এর বাইরে পরীক্ষা করুন।
-
-## পরীক্ষার অবস্থা
-
-এই release preparation-এ source syntax, repository packaging এবং SQLite schema-এর প্রাথমিক sanity check করা হয়েছে। Windows-এ আলাদা করে পরীক্ষা করতে হবে:
-
-- GUI workflow ও accessibility
-- PyInstaller EXE এবং Inno Setup installer
-- Printing ও print preview
-- WhatsApp handoff
-- বাস্তব Backup, Restore ও recovery
-- পুরোনো database-এর copy দিয়ে upgrade
-
-বাংলা release notes: `CHANGELOG_v5.0.0_BN.md`। ইংরেজি নির্দেশনার জন্য `README.md` দেখুন।
+- [English README](README.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Google Drive setup notes](docs/GOOGLE_DRIVE_SETUP.md)
 
 ## অবদান
 
@@ -90,18 +139,8 @@ Bug fix ও উন্নয়নে অবদান স্বাগত। `CONTRIB
 
 CCMS MIT License-এর অধীনে প্রকাশিত। বিস্তারিত `LICENSE` ফাইলে।
 
+---
 
-## Google Login Session ও Drive Auto Backup
+**Maintainer/publisher metadata in the application:** Satu Kumar Bala.
 
-- প্রথমবার Admin Google Sign-In করতে ইন্টারনেট লাগবে।
-- সফল Login-এর পর Windows DPAPI দিয়ে সুরক্ষিত local session থাকবে। অ্যাপ বন্ধ/চালু বা সাময়িক Internet বিচ্ছিন্ন হলেও Logout হবে না।
-- Session-এর মেয়াদ স্বয়ংক্রিয়ভাবে শেষ হবে না। অ্যাপের **Logout** বাটনে চাপলে session মুছে যাবে; পরেরবার অনলাইনে Google Sign-In লাগবে।
-- Google password বা OAuth access/refresh token এই session ফাইলে রাখা হয় না।
-- একই Windows user account ব্যবহার করতে পারলে অন্য কেউও CCMS খুলতে পারে। Shared PC-তে কাজ শেষে Logout করুন।
-- Google Drive Backup-এর account আলাদাভাবে **Settings → Backup** থেকে Connect করতে হবে। সেখানে কোন Drive account যুক্ত আছে তা দেখা যাবে।
-- শিক্ষার্থী, পেমেন্ট, উপস্থিতি ও প্রাসঙ্গিক ডেটা পরিবর্তনে Backup queue হবে। Internet না থাকলে Pending থাকবে; অ্যাপ চালু এবং Drive যুক্ত থাকা অবস্থায় Internet ফিরলে স্বয়ংক্রিয় retry হবে।
-- Drive backup client-side encrypted নয়; Drive account-এ প্রবেশাধিকার থাকলে backup data পড়া সম্ভব।
-
-### Google OAuth Setup
-
-Google Desktop OAuth client JSON ফাইলটি `%APPDATA%\\CCMS\\google_oauth_client.json` স্থানে রাখুন। Admin Sign-In এবং Drive Backup আলাদা authorization scope ব্যবহার করে।
+Bug, feature request বা উন্নয়নের প্রস্তাব জানাতে [Issue খুলুন](https://github.com/satubala/ccms/issues)।
