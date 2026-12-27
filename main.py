@@ -2084,6 +2084,10 @@ class MainWindow(QMainWindow):
         cloud_status.setWordWrap(True)
         cloud_status.setObjectName('chartSubtitle')
         io_lay.addWidget(cloud_status)
+        privacy_note = QLabel('নোট: Recovery Key ছাড়া Restore সুবিধার জন্য Drive backup client-side encrypted নয়। Google account ও Drive access নিরাপদ রাখুন এবং 2-Step Verification চালু রাখুন।')
+        privacy_note.setWordWrap(True)
+        privacy_note.setObjectName('chartSubtitle')
+        io_lay.addWidget(privacy_note)
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
@@ -2250,6 +2254,7 @@ class MainWindow(QMainWindow):
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','1')")
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty_at',?)", (datetime.now().isoformat(timespec='seconds'),))
             info(self, 'Google Drive Connected', f'{email} account যুক্ত হয়েছে। প্রথম backup তৈরি ও upload হবে।')
+            self.settings_page()
         except Exception as exc:
             info(self, 'Google Drive Connection ব্যর্থ', str(exc))
 
