@@ -81,8 +81,8 @@ def _service(interactive: bool = False):
 
 def connect_google_drive() -> str:
     service = _service(interactive=True)
-    profile = service.about().get(fields="user(emailAddress)").execute()
-    email = (profile.get("user") or {}).get("emailAddress", "")
+    profile = build("oauth2", "v2", credentials=_load_credentials(interactive=False), cache_discovery=False).userinfo().get().execute()
+    email = profile.get("email", "")
     if not email:
         raise RuntimeError("Google did not return the connected account email.")
     return email
@@ -90,8 +90,8 @@ def connect_google_drive() -> str:
 
 def connected_email() -> str:
     service = _service(interactive=False)
-    profile = service.about().get(fields="user(emailAddress)").execute()
-    return (profile.get("user") or {}).get("emailAddress", "")
+    profile = build("oauth2", "v2", credentials=_load_credentials(interactive=False), cache_discovery=False).userinfo().get().execute()
+    return profile.get("email", "")
 
 
 def has_saved_credentials() -> bool:
@@ -205,6 +205,7 @@ def download_latest_backup() -> Path:
     file_id = _backup_file_id(service, folder_id)
     if not file_id:
         raise FileNotFoundError("No CCMS backup was found in this Google Drive account.")
+    _app_dir().mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix="ccms_drive_restore_", suffix=".zip", dir=str(_app_dir()))
     os.close(fd)
     target = Path(name)
@@ -233,6 +234,7 @@ def restore_backup_archive(
     staged_photos = stage / "student_photos"
     stage.mkdir(parents=True, exist_ok=True)
     staged_db.parent.mkdir(parents=True, exist_ok=True)
+    staged_photos.mkdir(parents=True, exist_ok=True)
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             names = set(archive.namelist())
@@ -243,7 +245,8 @@ def restore_backup_archive(
                 raise ValueError("This backup format is not supported by this CCMS version.")
             for member in archive.infolist():
                 rel = Path(member.filename)
-                if rel.is_absolute() or ".." in rel.parts:
+                win_rel = __import__("pathlib").PureWindowsPath(member.filename)
+                if rel.is_absolute() or win_rel.is_absolute() or win_rel.drive or ".." in rel.parts or ".." in win_rel.parts:
                     raise ValueError("The backup contains an unsafe file path.")
                 if member.file_size > MAX_MEMBER_SIZE:
                     raise ValueError("A backup file exceeds the 500 MB safety limit.")
