@@ -315,6 +315,7 @@ def build_qss(theme_name):
         QPushButton#themeToggle, QPushButton#winBtn {{ background: {p['surface']}; color: {p['text']}; border: 1px solid {p['border']}; border-radius: 9px; padding: 6px 12px; min-height: 30px; font-weight: 700; }}
         QPushButton#themeToggle:hover, QPushButton#winBtn:hover {{ border-color: {p['accent']}; }}
         QPushButton#winBtn {{ padding: 4px 0; min-width: 34px; max-width: 34px; }}
+        QPushButton#logoutBtn {{ padding: 4px 12px; min-width: 76px; max-width: 88px; }}
         QPushButton#winClose:hover {{ background: #dc2626; color: #ffffff; border-color: #dc2626; }}
         #date {{ color: {p['text_muted']}; background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 9px; padding: 7px 13px; font-weight: 600; }}
         QStackedWidget#content {{ background: transparent; border: 0; }}
@@ -1066,7 +1067,7 @@ class MainWindow(QMainWindow):
         self.theme_btn.clicked.connect(self.toggle_theme_quick)
         top.addWidget(self.theme_btn)
         self.logout_btn = QPushButton('Logout')
-        self.logout_btn.setObjectName('winBtn')
+        self.logout_btn.setObjectName('logoutBtn')
         self.logout_btn.setToolTip('Google Admin session থেকে Logout')
         self.logout_btn.clicked.connect(self.logout)
         top.addWidget(self.logout_btn)
