@@ -21,7 +21,7 @@ if errorlevel 1 goto failed
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
 echo Building standalone application folder (not a huge one-file EXE)...
-%PY% -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" main.py
+%PY% -m PyInstaller --noconfirm --clean --windowed --onedir --name CCMS --icon "assets\ccms_logo.ico" --add-data "assets\ccms_logo.png;assets" --collect-all googleapiclient --collect-all google_auth_oauthlib --collect-all google.auth main.py
 if errorlevel 1 goto failed
 if not exist "dist\CCMS\CCMS.exe" goto failed
 echo.
