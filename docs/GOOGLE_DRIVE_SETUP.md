@@ -2,13 +2,15 @@
 
 CCMS uses the same Google account to store and retrieve one complete backup archive. It does **not** perform live multi-PC synchronization.
 
-## 1. Enable the Google Drive API
+## 1. Google Cloud setup (maintainers only)
+
+This section is for the CCMS project maintainer who prepares official builds. End users installing the official Windows installer can skip this section; the installer already includes the OAuth client configuration.
 
 1. Open Google Cloud Console and create/select the project used for CCMS.
 2. Enable **Google Drive API**.
 3. Configure the OAuth consent screen and add intended test users while the app is in testing.
 4. Create an OAuth client ID with application type **Desktop app**.
-5. Download the client JSON file.
+5. Download the client JSON file for configuring the build pipeline.
 
 ## 2. OAuth client configuration
 
