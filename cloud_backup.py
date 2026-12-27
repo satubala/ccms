@@ -21,7 +21,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
+from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
 
 from google_oauth_config import oauth_client_file
 
@@ -186,19 +186,29 @@ def upload_latest_backup(db_path: Path, photo_dir: Path) -> dict:
         archive_path = Path(tmp_dir) / BACKUP_FILE_NAME
         _make_archive(Path(db_path), Path(photo_dir), archive_path)
         existing_id = _backup_file_id(service, folder_id)
-        media = MediaFileUpload(str(archive_path), mimetype="application/zip", resumable=True)
-        if existing_id:
-            result = service.files().update(
-                fileId=existing_id,
-                media_body=media,
-                fields="id,name,modifiedTime,size",
-            ).execute()
-        else:
-            result = service.files().create(
-                body={"name": BACKUP_FILE_NAME, "parents": [folder_id]},
-                media_body=media,
-                fields="id,name,modifiedTime,size",
-            ).execute()
+        # Keep the source file handle under our control. MediaFileUpload opens
+        # its own handle, which can remain locked on Windows while the temporary
+        # directory is being removed. Close the stream before TemporaryDirectory
+        # cleanup so Windows can reliably delete the ZIP.
+        with archive_path.open("rb") as archive_file:
+            media = MediaIoBaseUpload(
+                archive_file,
+                mimetype="application/zip",
+                chunksize=1024 * 1024,
+                resumable=True,
+            )
+            if existing_id:
+                result = service.files().update(
+                    fileId=existing_id,
+                    media_body=media,
+                    fields="id,name,modifiedTime,size",
+                ).execute()
+            else:
+                result = service.files().create(
+                    body={"name": BACKUP_FILE_NAME, "parents": [folder_id]},
+                    media_body=media,
+                    fields="id,name,modifiedTime,size",
+                ).execute()
     return result
 
 
