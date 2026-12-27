@@ -4,7 +4,8 @@ import os, sys, sqlite3, shutil, urllib.parse, html, csv, zipfile, hashlib, secr
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from datetime import date, datetime
-from PySide6.QtCore import Qt, QUrl, QTimer, QPropertyAnimation, QEasingCurve, QVariantAnimation, QSize, QPointF
+import cloud_backup
+from PySide6.QtCore import Qt, QUrl, QTimer, QPropertyAnimation, QEasingCurve, QVariantAnimation, QSize, QPointF, QThread, Signal
 from PySide6.QtGui import QFont, QTextDocument, QDesktopServices, QPixmap, QIcon, QPainter, QColor, QPen
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog, QPrintPreviewDialog
 from PySide6.QtWidgets import (
@@ -212,6 +213,39 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('theme_mode','system')")
+        # Queue a cloud backup after meaningful data changes. Cloud bookkeeping
+        # settings are excluded so backup-status writes cannot trigger an endless loop.
+        for table in ('students', 'payments', 'payment_allocations', 'attendance'):
+            for operation in ('INSERT', 'UPDATE', 'DELETE'):
+                trigger = f"ccms_cloud_dirty_{table}_{operation.lower()}"
+                c.execute(f"""
+                    CREATE TRIGGER IF NOT EXISTS {trigger}
+                    AFTER {operation} ON {table}
+                    BEGIN
+                        INSERT INTO settings(key,value) VALUES('cloud_backup_dirty','1')
+                        ON CONFLICT(key) DO UPDATE SET value='1';
+                        INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now','localtime'))
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+                    END
+                """)
+        for operation in ('INSERT', 'UPDATE', 'DELETE'):
+            trigger = f"ccms_cloud_dirty_settings_{operation.lower()}"
+            condition = (
+                "NEW.key NOT LIKE 'cloud_backup_%'" if operation == 'INSERT'
+                else "OLD.key NOT LIKE 'cloud_backup_%'" if operation == 'DELETE'
+                else "NEW.key NOT LIKE 'cloud_backup_%' OR OLD.key NOT LIKE 'cloud_backup_%'"
+            )
+            c.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS {trigger}
+                AFTER {operation} ON settings
+                WHEN {condition}
+                BEGIN
+                    INSERT INTO settings(key,value) VALUES('cloud_backup_dirty','1')
+                    ON CONFLICT(key) DO UPDATE SET value='1';
+                    INSERT INTO settings(key,value) VALUES('cloud_backup_dirty_at',datetime('now','localtime'))
+                    ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+                END
+            """)
         c.execute("INSERT INTO settings(key,value) VALUES('app_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (APP_VERSION,))
         c.execute(
             "INSERT OR IGNORE INTO schema_migrations(version,applied_at,description) VALUES(?,?,?)",
@@ -824,6 +858,9 @@ class AdminAuthDialog(QDialog):
         self.recovery_btn = QPushButton('Forgot Password?')
         self.recovery_btn.clicked.connect(self.recover_password)
         self.layout_main.addWidget(self.recovery_btn)
+        self.cloud_restore_btn = QPushButton('Google Drive থেকে পুরোনো ডেটা Restore')
+        self.cloud_restore_btn.clicked.connect(self.restore_from_google_drive)
+        self.layout_main.addWidget(self.cloud_restore_btn)
         self.is_setup = self._admin_exists()
         if not self.is_setup:
             self.title.setText('প্রথমবার Admin Setup')
@@ -833,6 +870,23 @@ class AdminAuthDialog(QDialog):
         else:
             self.message.setText('আপনার Admin Username ও Password দিয়ে Login করুন।')
         self.password.returnPressed.connect(self.login_or_setup)
+
+    def restore_from_google_drive(self):
+        if not ask(self, 'Google Drive Restore', 'এই কম্পিউটারের বর্তমান CCMS database Google Drive backup দিয়ে প্রতিস্থাপিত হবে। Continue করবেন?'):
+            return
+        archive_path = None
+        try:
+            email = cloud_backup.connect_google_drive()
+            archive_path = cloud_backup.download_latest_backup()
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            init_db()
+            info(self, 'Restore সম্পন্ন', f'{email} account থেকে CCMS data Restore হয়েছে। CCMS বন্ধ করে আবার চালু করুন; আগের Admin login ব্যবহার করুন।')
+            self.reject()
+        except Exception as exc:
+            info(self, 'Google Drive Restore ব্যর্থ', str(exc))
+        finally:
+            if archive_path:
+                Path(archive_path).unlink(missing_ok=True)
 
     def _admin_exists(self):
         with connect() as c:
@@ -940,11 +994,27 @@ class AdminAuthDialog(QDialog):
                       ('ADMIN_PASSWORD_RESET', 'Recovery credential দিয়ে Admin Password reset', datetime.now().isoformat(timespec='seconds')))
         info(self, 'Password Reset সফল', 'নতুন Password সংরক্ষণ হয়েছে। এখন নতুন Password দিয়ে Login করুন।')
 
+class CloudBackupWorker(QThread):
+    completed = Signal(bool, str)
+
+    def run(self):
+        try:
+            result = cloud_backup.upload_latest_backup(DB_PATH, PHOTO_DIR)
+            self.completed.emit(True, result.get('modifiedTime', 'Backup uploaded'))
+        except Exception as exc:
+            self.completed.emit(False, str(exc))
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self._force_fullscreen = False
         self._minimizing = False
+        self._cloud_backup_worker = None
+        self._cloud_backup_timer = QTimer(self)
+        self._cloud_backup_timer.setInterval(15000)
+        self._cloud_backup_timer.timeout.connect(self.process_cloud_backup)
+        self._cloud_backup_timer.start()
         self.setWindowTitle(f'{APP_SHORT} — Coaching Center')
         self.resize(1280, 820)
         self.setMinimumSize(760, 540)
@@ -2003,10 +2073,29 @@ class MainWindow(QMainWindow):
         sec_title = QLabel('ব্যাকআপ ও Export')
         sec_title.setObjectName('chartTitle')
         io_lay.addWidget(sec_title)
+        with connect() as c:
+            cloud_cfg = {r['key']: r['value'] for r in c.execute(
+                "SELECT key,value FROM settings WHERE key IN ('cloud_backup_email','cloud_backup_last_sync','cloud_backup_last_error')"
+            )}
+        cloud_email = cloud_cfg.get('cloud_backup_email') or 'Not connected'
+        cloud_last = cloud_cfg.get('cloud_backup_last_sync') or 'No successful cloud backup yet'
+        cloud_error = cloud_cfg.get('cloud_backup_last_error') or ''
+        cloud_status = QLabel(f'Google Drive: {cloud_email}\\nLast successful backup: {cloud_last}' + (f'\\nLast error: {cloud_error}' if cloud_error else ''))
+        cloud_status.setWordWrap(True)
+        cloud_status.setObjectName('chartSubtitle')
+        io_lay.addWidget(cloud_status)
+        privacy_note = QLabel('নোট: Recovery Key ছাড়া Restore সুবিধার জন্য Drive backup client-side encrypted নয়। Google account ও Drive access নিরাপদ রাখুন এবং 2-Step Verification চালু রাখুন।')
+        privacy_note.setWordWrap(True)
+        privacy_note.setObjectName('chartSubtitle')
+        io_lay.addWidget(privacy_note)
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(10)
         actions = [
+            ('Google Drive Connect', self.connect_google_drive),
+            ('Google Drive Backup Now', self.backup_now),
+            ('Google Drive Restore', self.restore_from_google_drive),
+            ('Google Drive Disconnect', self.disconnect_google_drive),
             ('সম্পূর্ণ ZIP ব্যাকআপ', self.backup_full),
             ('SQLite DB', self.backup_db),
             ('ZIP Restore', self.restore_full),
@@ -2156,6 +2245,121 @@ class MainWindow(QMainWindow):
             c.execute("insert or replace into settings(key,value) values('head_name',?)", (head.strip(),))
         self.setWindowTitle(f'{APP_NAME} ({APP_SHORT}) — {name.strip()}')
         info(self, 'সফল', 'প্রতিষ্ঠানের নাম ও প্রধানের নাম সংরক্ষিত হয়েছে।')
+
+    def connect_google_drive(self):
+        try:
+            email = cloud_backup.connect_google_drive()
+            with connect() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_email',?)", (email,))
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','1')")
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty_at',?)", (datetime.now().isoformat(timespec='seconds'),))
+            info(self, 'Google Drive Connected', f'{email} account যুক্ত হয়েছে। প্রথম backup তৈরি ও upload হবে।')
+            self.settings_page()
+        except Exception as exc:
+            info(self, 'Google Drive Connection ব্যর্থ', str(exc))
+
+    def disconnect_google_drive(self):
+        if not ask(self, 'Google Drive Disconnect', 'এই কম্পিউটার থেকে Google Drive token সরানো হবে। স্থানীয় CCMS data অক্ষত থাকবে। Continue করবেন?'):
+            return
+        cloud_backup.disconnect_google_drive()
+        with connect() as c:
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_email','')")
+        info(self, 'Disconnected', 'Google Drive account disconnect হয়েছে। স্থানীয় data মুছে ফেলা হয়নি।')
+        self.settings_page()
+
+    def backup_now(self):
+        if not cloud_backup.has_saved_credentials():
+            info(self, 'Google Drive যুক্ত নয়', 'প্রথমে Google Drive Connect করুন।')
+            return
+        with connect() as c:
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','1')")
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty_at',?)", (datetime.now().isoformat(timespec='seconds'),))
+        self.start_cloud_backup()
+
+    def process_cloud_backup(self):
+        if self._cloud_backup_worker is not None and self._cloud_backup_worker.isRunning():
+            return
+        if not cloud_backup.has_saved_credentials():
+            return
+        try:
+            with connect() as c:
+                rows = {r['key']: r['value'] for r in c.execute(
+                    "SELECT key,value FROM settings WHERE key IN ('cloud_backup_dirty','cloud_backup_dirty_at')"
+                )}
+            if rows.get('cloud_backup_dirty') != '1':
+                return
+            changed_at = rows.get('cloud_backup_dirty_at', '')
+            try:
+                changed = datetime.fromisoformat(changed_at)
+                if (datetime.now() - changed).total_seconds() < 8:
+                    return
+            except (TypeError, ValueError):
+                pass
+            self.start_cloud_backup()
+        except Exception:
+            logger.exception('Could not inspect Google Drive backup queue')
+
+    def start_cloud_backup(self):
+        if self._cloud_backup_worker is not None and self._cloud_backup_worker.isRunning():
+            return
+        try:
+            with connect() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','0')")
+            self._cloud_backup_worker = CloudBackupWorker()
+            self._cloud_backup_worker.completed.connect(self._cloud_backup_finished)
+            self._cloud_backup_worker.start()
+        except Exception:
+            logger.exception('Could not start Google Drive backup')
+            with connect() as c:
+                c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','1')")
+
+    def _cloud_backup_finished(self, success, detail):
+        self._cloud_backup_worker = None
+        try:
+            with connect() as c:
+                if success:
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_last_sync',?)", (datetime.now().isoformat(timespec='seconds'),))
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_last_error','')")
+                else:
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_dirty','1')")
+                    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('cloud_backup_last_error',?)", (detail[:500],))
+            if success:
+                logger.info('Google Drive backup completed: %s', detail)
+            else:
+                logger.warning('Google Drive backup failed: %s', detail)
+        except Exception:
+            logger.exception('Could not save Google Drive backup status')
+
+    def restore_from_google_drive(self):
+        if not ask(self, 'Google Drive Restore', 'বর্তমান ডেটাবেস Google Drive-এর backup দিয়ে প্রতিস্থাপিত হবে। আগে স্থানীয় safety backup তৈরি হবে। Continue করবেন?'):
+            return
+        archive_path = None
+        try:
+            if not cloud_backup.has_saved_credentials():
+                cloud_backup.connect_google_drive()
+            archive_path = cloud_backup.download_latest_backup()
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            init_db()
+            self.set_theme(load_theme_mode(), persist=False)
+            self.dashboard()
+            info(self, 'Restore সম্পন্ন', 'Google Drive থেকে CCMS data Restore হয়েছে। অ্যাপ বন্ধ করে আবার চালু করুন।')
+        except Exception as exc:
+            info(self, 'Google Drive Restore ব্যর্থ', str(exc))
+        finally:
+            if archive_path:
+                Path(archive_path).unlink(missing_ok=True)
+
+    def closeEvent(self, event):
+        self._cloud_backup_timer.stop()
+        worker = self._cloud_backup_worker
+        if worker is not None and worker.isRunning():
+            # Avoid destroying a live QThread during an in-progress Drive upload.
+            if not worker.wait(60000):
+                info(self, 'Backup চলছে', 'Google Drive backup এখনও চলছে। Upload শেষ হলে আবার CCMS বন্ধ করুন।')
+                event.ignore()
+                self._cloud_backup_timer.start()
+                return
+        super().closeEvent(event)
 
     def backup_full(self):
         path, _ = QFileDialog.getSaveFileName(self, 'সম্পূর্ণ ব্যাকআপ সংরক্ষণ', f'CCMS_Full_Backup_{date.today():%Y%m%d}.zip', 'ZIP Backup (*.zip)')
