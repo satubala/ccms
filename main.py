@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 APP_NAME = 'Coaching Center Management Software'
 APP_SHORT = 'CCMS'
-APP_VERSION = '5.1.5'
+APP_VERSION = '5.1.6'
 ASSET_DIR = Path(__file__).resolve().parent / 'assets'
 LOGO_PATH = ASSET_DIR / 'ccms_logo.png'
 PUBLISHER = 'Satu Kumar Bala'
@@ -219,6 +219,10 @@ def init_db():
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('established_year','')")
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_address','')")
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_phone','')")
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_logo_path','')")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('theme_mode','system')")
         # Queue a cloud backup after meaningful data changes. Cloud bookkeeping
         # settings are excluded so backup-status writes cannot trigger an endless loop.
@@ -1624,55 +1628,106 @@ class MainWindow(QMainWindow):
     def receipt_html(self, r):
         with connect() as c:
             cfg = {x['key']: x['value'] for x in c.execute(
-                "select key,value from settings where key in ('center_name','head_name')"
+                "select key,value from settings where key in "
+                "('center_name','head_name','established_year','center_address','center_phone','center_logo_path')"
             ).fetchall()}
-        center = html.escape(str(cfg.get('center_name') or 'CCMS').strip())
-        head = html.escape(str(cfg.get('head_name') or '').strip())
-        student = html.escape(str(r['name'] or ''))
-        student_code = html.escape(str(r['student_code'] or '—'))
-        receipt_no = html.escape(str(r['receipt_no'] or ''))
-        payment_date = html.escape(str(r['payment_date'] or ''))
-        fee_type = html.escape(str(r['fee_type'] or ''))
-        fee_month = html.escape(str(r['fee_month'] or '—'))
-        method = html.escape(str(r['method'] or '—'))
-        phone = html.escape(str(r['phone'] or ''))
-        note = html.escape(str(r['note'] or ''))
-        signature = (
-            f'<div style="font-size:16pt;font-weight:bold;margin-bottom:8px">{head}</div>'
+
+        def safe(value, fallback=''):
+            return html.escape(str(value or fallback).strip())
+
+        center = safe(cfg.get('center_name'), 'CCMS')
+        head = safe(cfg.get('head_name'))
+        established = safe(cfg.get('established_year'))
+        address = safe(cfg.get('center_address'))
+        center_phone = safe(cfg.get('center_phone'))
+        student = safe(r['name'])
+        student_code = safe(r['student_code'], '—')
+        receipt_no = safe(r['receipt_no'])
+        payment_date = safe(r['payment_date'])
+        fee_type = safe(r['fee_type'])
+        fee_month = safe(r['fee_month'], '—')
+        method = safe(r['method'], '—')
+        phone = safe(r['phone'])
+        note = safe(r['note'])
+
+        logo_html = ''
+        logo_path = Path(str(cfg.get('center_logo_path') or '')).expanduser()
+        if logo_path.is_file():
+            logo_url = html.escape(QUrl.fromLocalFile(str(logo_path.resolve())).toString(), quote=True)
+            logo_html = f'<img src="{logo_url}" width="72" height="72" style="object-fit:contain;">'
+
+        identity_lines = []
+        if established:
+            identity_lines.append(f'<span>প্রতিষ্ঠিত: {established}</span>')
+        if address:
+            identity_lines.append(f'<span>{address}</span>')
+        if center_phone:
+            identity_lines.append(f'<span>মোবাইল: {center_phone}</span>')
+        identity_html = (
+            '<div style="margin-top:7px;color:#64748b;font-size:9pt;line-height:1.7;">'
+            + ' &nbsp; | &nbsp; '.join(identity_lines) + '</div>'
+            if identity_lines else ''
+        )
+        head_html = (
+            f'<div style="font-size:12pt;font-weight:700;margin-bottom:8px;">{head}</div>'
             if head else ''
         )
+        phone_row = (
+            f'<tr><td class="field"><span>মোবাইল</span><b>{phone}</b></td>'
+            '<td class="field"><span>পেমেন্ট পদ্ধতি</span><b>' + method + '</b></td></tr>'
+            if phone else
+            f'<tr><td class="field" colspan="2"><span>পেমেন্ট পদ্ধতি</span><b>{method}</b></td></tr>'
+        )
+        note_html = f'<div class="note"><b>নোট:</b> {note}</div>' if note else ''
+
         return (
             '<html><head><meta charset="utf-8"><style>'
-            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:11pt;}'
-            'table{border-collapse:collapse;width:100%;}th{background:#e8f4f2;color:#115e59;font-weight:bold;}'
-            'th,td{border:1px solid #b8c9c7;padding:11px;text-align:left;}'
+            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:10.5pt;}'
+            'table{border-collapse:separate;border-spacing:0;width:100%;}'
+            '.receipt{width:680px;margin:10px auto;padding:26px;border:1px solid #d9e4ec;border-radius:18px;}'
+            '.topline{height:6px;background:#0f766e;border-radius:4px;margin-bottom:20px;}'
+            '.brand{font-size:23pt;font-weight:800;color:#123b46;}'
             '.muted{color:#64748b;font-size:9pt;}'
+            '.receipt-title{display:inline-block;margin-top:13px;padding:8px 22px;background:#e9f5f4;'
+            'color:#0f766e;font-size:14pt;font-weight:800;border-radius:18px;}'
+            '.meta{margin-top:22px;background:#f5f8fb;border:1px solid #e3ebf1;border-radius:10px;}'
+            '.meta td{padding:10px 13px;width:50%;}'
+            '.section{margin:20px 0 9px;color:#0f5960;font-size:12pt;font-weight:800;}'
+            '.field{border:1px solid #e2e8f0;padding:11px 13px;width:50%;}'
+            '.field span{display:block;color:#64748b;font-size:8.5pt;margin-bottom:5px;}'
+            '.field b{font-size:10.5pt;color:#172033;}'
+            '.fee th{background:#eaf4f4;color:#14545a;text-align:left;padding:12px;border:1px solid #d7e5e5;}'
+            '.fee td{padding:13px;border:1px solid #e2e8f0;}'
+            '.total{margin-top:14px;padding:15px 18px;background:#eaf5f3;color:#0f625d;'
+            'font-size:17pt;font-weight:800;text-align:right;border-radius:10px;}'
+            '.watermark{margin:15px 0 9px;text-align:center;color:#e8f0f2;font-size:52pt;'
+            'font-weight:900;letter-spacing:7px;line-height:1.05;}'
+            '.note{margin-top:12px;padding:10px 12px;background:#f8fafc;border-left:3px solid #94a3b8;}'
+            '.sign{margin-top:42px;width:100%;} .sign td{width:50%;text-align:center;padding:8px;}'
+            '.signline{border-top:1px solid #94a3b8;padding-top:8px;color:#475569;font-size:9pt;}'
             '</style></head><body>'
-            '<div style="width:680px;margin:12px auto;padding:28px;border:2px solid #0f766e;">'
-            '<div style="text-align:center;border-bottom:3px solid #0f766e;padding-bottom:16px;">'
-            f'<div style="font-size:25pt;font-weight:bold;color:#0f3d3a">{center}</div>'
-            '<div style="font-size:14pt;font-weight:bold;margin-top:6px">ফি জমার রসিদ</div>'
-            '<div class="muted">পেমেন্ট গ্রহণের প্রমাণপত্র</div></div>'
-            '<table style="margin-top:20px"><tr>'
-            f'<td><b>রসিদ নম্বর</b><br>{receipt_no}</td>'
-            f'<td><b>তারিখ</b><br>{payment_date}</td></tr><tr>'
-            f'<td><b>শিক্ষার্থীর নাম</b><br>{student}</td>'
-            f'<td><b>শিক্ষার্থী ID</b><br>{student_code}</td></tr>'
-            + (f'<tr><td colspan="2"><b>মোবাইল</b><br>{phone}</td></tr>' if phone else '')
-            + '</table>'
-            '<h3 style="color:#115e59;margin-top:24px">পেমেন্টের বিবরণ</h3>'
-            '<table><tr><th>ফি-এর ধরন</th><th>মাস</th><th style="text-align:right">পরিমাণ</th></tr>'
-            f'<tr><td>{fee_type}</td><td>{fee_month}</td><td style="text-align:right">৳ {money(r["amount"])}</td></tr></table>'
-            f'<div style="text-align:right;margin-top:18px;padding:14px;background:#e8f4f2;'
-            f'font-size:18pt;font-weight:bold;color:#115e59">সর্বমোট: ৳ {money(r["amount"])}</div>'
-            f'<p style="margin-top:18px"><b>পরিশোধ পদ্ধতি:</b> {method}</p>'
-            + (f'<p><b>নোট:</b> {note}</p>' if note else '')
-            + '<table style="margin-top:42px;border:0"><tr><td style="border:0;width:50%"></td>'
-            f'<td style="border:0;text-align:center">{signature}'
-            '<div style="border-top:1px solid #334155;padding-top:8px">কর্তৃপক্ষের স্বাক্ষর</div>'
-            '</td></tr></table>'
-            '<div style="border-top:1px solid #cbd5e1;margin-top:26px;padding-top:12px;'
-            'text-align:center" class="muted">রসিদটি সংরক্ষণ করুন। CCMS ব্যবহারের জন্য ধন্যবাদ।</div>'
+            '<div class="receipt"><div class="topline"></div>'
+            '<table><tr><td style="width:86px;vertical-align:middle;">' + logo_html + '</td>'
+            '<td style="text-align:center;vertical-align:middle;">'
+            f'<div class="brand">{center}</div>{identity_html}'
+            '<div class="receipt-title">ফি জমার রশিদ</div></td></tr></table>'
+            '<table class="meta"><tr>'
+            f'<td><span class="muted">রশিদ নম্বর</span><br><b>{receipt_no}</b></td>'
+            f'<td style="text-align:right;"><span class="muted">তারিখ</span><br><b>{payment_date}</b></td>'
+            '</tr></table>'
+            '<div class="section">শিক্ষার্থীর তথ্য</div>'
+            '<table><tr>'
+            f'<td class="field"><span>শিক্ষার্থীর নাম</span><b>{student}</b></td>'
+            f'<td class="field"><span>শিক্ষার্থী ID</span><b>{student_code}</b></td></tr>'
+            + phone_row + '</table>'
+            '<div class="watermark">PAID</div>'
+            '<div class="section">ফি জমার বিবরণ</div>'
+            '<table class="fee"><tr><th>ফি-এর ধরন</th><th>মাস</th><th style="text-align:right;">পরিমাণ</th></tr>'
+            f'<tr><td>{fee_type}</td><td>{fee_month}</td><td style="text-align:right;">৳ {money(r["amount"])}</td></tr></table>'
+            f'<div class="total">সর্বমোট&nbsp;&nbsp; ৳ {money(r["amount"])}</div>'
+            + note_html
+            + '<table class="sign"><tr><td><div class="signline">শিক্ষার্থীর স্বাক্ষর</div></td>'
+            f'<td>{head_html}<div class="signline">কর্তৃপক্ষের স্বাক্ষর</div></td></tr></table>'
             '</div></body></html>'
         )
 
@@ -2070,7 +2125,10 @@ class MainWindow(QMainWindow):
         lay.setSpacing(14)
 
         with connect() as c:
-            cfg = {r['key']: r['value'] for r in c.execute("select key,value from settings where key in ('center_name','head_name','theme_mode')").fetchall()}
+            cfg = {r['key']: r['value'] for r in c.execute(
+                "select key,value from settings where key in "
+                "('center_name','head_name','established_year','center_address','center_phone','center_logo_path','theme_mode')"
+            ).fetchall()}
         form_card = QFrame()
         form_card.setObjectName('metricCard')
         form_lay = QVBoxLayout(form_card)
@@ -2079,6 +2137,19 @@ class MainWindow(QMainWindow):
         form = QFormLayout()
         edit = QLineEdit(cfg.get('center_name', ''))
         head = QLineEdit(cfg.get('head_name', ''))
+        established = QLineEdit(cfg.get('established_year', ''))
+        established.setPlaceholderText('যেমন: ২০১৮')
+        address = QLineEdit(cfg.get('center_address', ''))
+        address.setPlaceholderText('কোচিংয়ের ঠিকানা / এলাকা')
+        center_phone = QLineEdit(cfg.get('center_phone', ''))
+        center_phone.setPlaceholderText('যোগাযোগের নম্বর')
+        logo_path = QLineEdit(cfg.get('center_logo_path', ''))
+        logo_path.setReadOnly(True)
+        logo_row = QHBoxLayout()
+        logo_row.addWidget(logo_path, 1)
+        logo_pick = QPushButton('লোগো নির্বাচন')
+        logo_pick.clicked.connect(lambda: self.choose_center_logo(logo_path))
+        logo_row.addWidget(logo_pick)
         self.theme_combo = QComboBox()
         self.theme_combo.addItem('সিস্টেম (Auto)', 'system')
         self.theme_combo.addItem('লাইট মোড', 'light')
@@ -2092,12 +2163,16 @@ class MainWindow(QMainWindow):
         self.theme_combo.currentIndexChanged.connect(lambda *_: self.set_theme(self.theme_combo.currentData()))
         form.addRow('কোচিং/প্রতিষ্ঠানের নাম', edit)
         form.addRow('প্রতিষ্ঠান প্রধানের নাম', head)
+        form.addRow('প্রতিষ্ঠার সাল', established)
+        form.addRow('কোচিংয়ের ঠিকানা', address)
+        form.addRow('যোগাযোগের নম্বর', center_phone)
+        form.addRow('কোচিংয়ের লোগো', logo_row)
         form.addRow('থিম মোড', self.theme_combo)
         form_lay.addLayout(form)
         save = QPushButton('পরিচিতি সংরক্ষণ')
         save.setObjectName('primary')
         save.setMaximumWidth(200)
-        save.clicked.connect(lambda: self.save_identity(edit.text(), head.text()))
+        save.clicked.connect(lambda: self.save_identity(edit.text(), head.text(), established.text(), address.text(), center_phone.text(), logo_path.text()))
         form_lay.addWidget(save, 0, Qt.AlignLeft)
         lay.addWidget(form_card)
 
@@ -2272,15 +2347,47 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         dlg.exec()
 
-    def save_identity(self, name, head):
+    def choose_center_logo(self, target):
+        path, _ = QFileDialog.getOpenFileName(
+            self, 'কোচিংয়ের লোগো নির্বাচন করুন', '',
+            'Image Files (*.png *.jpg *.jpeg *.bmp *.webp)'
+        )
+        if path:
+            target.setText(path)
+
+    def save_identity(self, name, head, established_year='', address='', phone='', logo_path=''):
         if not name.strip():
             info(self, 'তথ্য প্রয়োজন', 'প্রতিষ্ঠানের নাম লিখুন।')
             return
+
+        stored_logo = ''
+        if logo_path.strip():
+            source_logo = Path(logo_path.strip()).expanduser()
+            if not source_logo.is_file() or source_logo.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.bmp', '.webp'):
+                info(self, 'লোগো ফাইল সঠিক নয়', 'PNG, JPG, JPEG, BMP অথবা WEBP ছবি নির্বাচন করুন।')
+                return
+            stored_logo = str(APP_DIR / ('center_logo' + source_logo.suffix.lower()))
+            try:
+                if source_logo.resolve() != Path(stored_logo).resolve():
+                    shutil.copy2(source_logo, stored_logo)
+            except OSError as exc:
+                info(self, 'লোগো সংরক্ষণ ব্যর্থ', str(exc))
+                return
+
+        values = {
+            'center_name': name.strip(),
+            'head_name': head.strip(),
+            'established_year': established_year.strip(),
+            'center_address': address.strip(),
+            'center_phone': phone.strip(),
+            'center_logo_path': stored_logo,
+        }
         with connect() as c:
-            c.execute("insert or replace into settings(key,value) values('center_name',?)", (name.strip(),))
-            c.execute("insert or replace into settings(key,value) values('head_name',?)", (head.strip(),))
+            for key, value in values.items():
+                c.execute("insert or replace into settings(key,value) values(?,?)", (key, value))
         self.setWindowTitle(f'{APP_NAME} ({APP_SHORT}) — {name.strip()}')
-        info(self, 'সফল', 'প্রতিষ্ঠানের নাম ও প্রধানের নাম সংরক্ষিত হয়েছে।')
+        info(self, 'সফল', 'কোচিংয়ের পরিচিতি ও রশিদের তথ্য সংরক্ষণ করা হয়েছে।')
+        self.settings_page()
 
     def connect_google_drive(self):
         try:
