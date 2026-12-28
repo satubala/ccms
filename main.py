@@ -1430,7 +1430,7 @@ class MainWindow(QMainWindow):
             b.clicked.connect(fn)
             bar.addWidget(b)
         p.layout().addLayout(bar)
-        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'মোবাইল', 'মাসিক বেতন'])
+        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'বাবার নাম', 'মায়ের নাম', 'মোবাইল', 'মাসিক বেতন'])
         self.stable.setColumnHidden(0, True)
         p.layout().addWidget(self.stable)
         self.stable.cellDoubleClicked.connect(lambda row, col: self.view_student_profile())
