@@ -1,6 +1,6 @@
 # CCMS — Coaching Center Management Software
 
-**সংস্করণ:** 5.0.0  
+**সংস্করণ:** 5.1.5  
 **প্ল্যাটফর্ম:** Windows 10/11 (64-bit)  
 **প্রযুক্তি:** Python, PySide6, SQLite  
 **ধরণ:** Offline-first Desktop Application
@@ -16,6 +16,7 @@ CCMS কোচিং সেন্টারের প্রশাসনিক ক
 - CSV, Excel ও PDF Export
 - সিস্টেম ব্রাউজারের মাধ্যমে WhatsApp পেমেন্ট বার্তা শেয়ার
 - SQLite Backup ও Restore; Restore-এর আগে safety copy এবং integrity check
+- Google Drive-এ পূর্ণ Backup ও অন্য PC-তে Restore (এটি live multi-PC synchronization নয়)
 - Google OpenID Connect-ভিত্তিক একমাত্র Admin Login; Local Password, Recovery Key বা USB Recovery Login নেই
 - Light, Dark ও System theme
 - Rotating diagnostic log
@@ -43,13 +44,17 @@ python main.py
 
 Windows-এ বিকল্পভাবে `run_windows.bat` চালানো যায়।
 
-## Build
+## Windows Installer ডাউনলোড
+
+Windows Installer GitHub Actions দিয়ে স্বয়ংক্রিয়ভাবে তৈরি হয়। [Build Windows installer](https://github.com/satubala/ccms/actions/workflows/build-windows.yml) পেজে গিয়ে সর্বশেষ সফল run খুলুন। **Artifacts** অংশ থেকে `CCMS-Windows-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। কোনো versioned GitHub Release প্রকাশিত থাকলে [Releases পেজ](https://github.com/satubala/ccms/releases) থেকেও Installer পাওয়া যাবে।
+
+## নিজে Build করতে চাইলে
 
 1. `build_exe.bat` চালিয়ে PyInstaller application folder তৈরি করুন।
 2. Inno Setup 6 অথবা 7 ইনস্টল করুন।
 3. `build_setup.bat` চালিয়ে `installer_output/CCMS_Setup.exe` তৈরি করুন।
 
-Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency এবং build output যাচাই করুন। Repository-তে prebuilt EXE নেই।
+Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency এবং build output যাচাই করুন।
 
 ## ডেটা কোথায় থাকে ও Backup
 
@@ -71,7 +76,7 @@ Database-এ ব্যক্তিগত তথ্য, শিক্ষার্�
 
 ## পরীক্ষার অবস্থা
 
-এই release preparation-এ source syntax, repository packaging এবং SQLite schema-এর প্রাথমিক sanity check করা হয়েছে। Windows-এ আলাদা করে পরীক্ষা করতে হবে:
+GitHub Actions স্বয়ংক্রিয়ভাবে Windows Installer তৈরি করে এবং release-preparation ও database sanity test চালায়। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি:
 
 - GUI workflow ও accessibility
 - PyInstaller EXE এবং Inno Setup installer
@@ -80,7 +85,7 @@ Database-এ ব্যক্তিগত তথ্য, শিক্ষার্�
 - বাস্তব Backup, Restore ও recovery
 - পুরোনো database-এর copy দিয়ে upgrade
 
-বাংলা release notes: `CHANGELOG_v5.0.0_BN.md`। ইংরেজি নির্দেশনার জন্য `README.md` দেখুন।
+পুরোনো সংস্করণের বাংলা release notes: `CHANGELOG_v5.0.0_BN.md`। ইংরেজি নির্দেশনার জন্য `README.md` দেখুন।
 
 ## অবদান
 
