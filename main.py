@@ -13,7 +13,7 @@ from PySide6.QtPrintSupport import QPrinter, QPrintDialog, QPrintPreviewDialog
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QTableWidget, QTableWidgetItem, QHeaderView,
-    QLineEdit, QComboBox, QDialog, QFormLayout, QDoubleSpinBox, QTextEdit, QMessageBox, QFileDialog,
+    QLineEdit, QComboBox, QCompleter, QDialog, QFormLayout, QDoubleSpinBox, QTextEdit, QMessageBox, QFileDialog,
     QDateEdit, QAbstractItemView, QScrollArea, QGraphicsOpacityEffect, QInputDialog, QTextBrowser
 )
 
@@ -702,9 +702,18 @@ class PaymentDialog(QDialog):
         self.setMinimumWidth(430)
         f = QFormLayout(self)
         self.student = QComboBox()
+        self.student.setEditable(True)
+        self.student.setInsertPolicy(QComboBox.NoInsert)
+        self.student.setMaxVisibleItems(12)
         self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
         for s in students:
             self.student.addItem(f"{s['name']} — {s['student_code'] or s['id']}", s['id'])
+        student_completer = QCompleter(self.student.model(), self.student)
+        student_completer.setCaseSensitivity(Qt.CaseInsensitive)
+        student_completer.setFilterMode(Qt.MatchContains)
+        student_completer.setCompletionMode(QCompleter.PopupCompletion)
+        self.student.setCompleter(student_completer)
+        self.student.lineEdit().setPlaceholderText('নাম অথবা শিক্ষার্থী ID লিখে খুঁজুন')
         self.kind = QComboBox()
         self.kind.addItems(['মাসিক বেতন', 'ভর্তি ফি', 'পরীক্ষার ফি', 'অন্যান্য ফি'])
         self.month = QLineEdit(month or date.today().strftime('%Y-%m'))
@@ -1184,8 +1193,9 @@ class MainWindow(QMainWindow):
             with connect() as c:
                 c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('theme_mode',?)", (mode,))
         active = self.current_active_theme()
-        self.theme_btn.setText('☀️ Light' if active == 'dark' else '🌙 Dark')
-        self.theme_btn.setToolTip(f'থিম মোড: {mode} (ক্লিক করলে বদলাবে)')
+        self.theme_btn.setText('☀️' if active == 'dark' else '🌙')
+        self.theme_btn.setFixedWidth(48)
+        self.theme_btn.setToolTip('লাইট মোডে যেতে ক্লিক করুন' if active == 'dark' else 'ডার্ক মোডে যেতে ক্লিক করুন')
         if hasattr(self, 'theme_combo'):
             idx = self.theme_combo.findData(mode)
             if idx >= 0 and self.theme_combo.currentIndex() != idx:
@@ -1281,7 +1291,11 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(body)
         lay.setContentsMargins(2, 2, 8, 10)
         lay.setSpacing(14)
-        self.page_head(body, 'ড্যাশবোর্ড', 'আপনার কোচিং সেন্টারের আর্থিক ও শিক্ষার্থী কার্যক্রমের এক নজরের চিত্র')
+        with connect() as c:
+            center_row = c.execute("SELECT value FROM settings WHERE key='center_name'").fetchone()
+        center_title = (center_row['value'] or '').strip() if center_row else ''
+        dashboard_title = f'{center_title} — ড্যাশবোর্ড' if center_title else 'ড্যাশবোর্ড'
+        self.page_head(body, dashboard_title, 'আপনার কোচিং সেন্টারের আর্থিক ও শিক্ষার্থী কার্যক্রমের এক নজরের চিত্র')
         today = date.today()
         month_key = today.strftime('%Y-%m')
         with connect() as c:
@@ -1593,24 +1607,57 @@ class MainWindow(QMainWindow):
 
     def receipt_html(self, r):
         with connect() as c:
-            cfg = {x['key']: x['value'] for x in c.execute("select key,value from settings where key in ('center_name','head_name')").fetchall()}
-        center = cfg.get('center_name', '')
-        head = cfg.get('head_name', '')
-        safe_head = html.escape(str(head or '').strip())
-        signature = f'<div style="font-weight:700;margin-bottom:22px">{safe_head}</div>' if safe_head else ''
+            cfg = {x['key']: x['value'] for x in c.execute(
+                "select key,value from settings where key in ('center_name','head_name')"
+            ).fetchall()}
+        center = html.escape(str(cfg.get('center_name') or 'CCMS').strip())
+        head = html.escape(str(cfg.get('head_name') or '').strip())
+        student = html.escape(str(r['name'] or ''))
+        student_code = html.escape(str(r['student_code'] or '—'))
+        receipt_no = html.escape(str(r['receipt_no'] or ''))
+        payment_date = html.escape(str(r['payment_date'] or ''))
+        fee_type = html.escape(str(r['fee_type'] or ''))
+        fee_month = html.escape(str(r['fee_month'] or '—'))
+        method = html.escape(str(r['method'] or '—'))
+        phone = html.escape(str(r['phone'] or ''))
+        note = html.escape(str(r['note'] or ''))
+        signature = (
+            f'<div style="font-size:16pt;font-weight:bold;margin-bottom:8px">{head}</div>'
+            if head else ''
+        )
         return (
-            f'<div style="font-family:\'Nirmala UI\';width:640px;margin:12px auto;padding:24px;border:2px solid #0f172a;'
-            f'outline:1px solid #94a3b8;outline-offset:5px;color:#0f172a;background:#fff">'
-            f'<h1 style="text-align:center">{html.escape(str(center))}</h1><p style="text-align:center">ফি জমার রসিদ</p><hr>'
-            f'<p>রসিদ: {html.escape(str(r["receipt_no"]))}  তারিখ: {html.escape(str(r["payment_date"]))}</p>'
-            f'<p>শিক্ষার্থী: {html.escape(str(r["name"]))}  আইডি: {html.escape(str(r["student_code"] or ""))}</p>'
-            f'<table width="100%" border="1" cellspacing="0" cellpadding="10"><tr><th>ফি-এর ধরন</th><th>মাস</th><th>পরিমাণ</th></tr>'
-            f'<tr><td>{html.escape(str(r["fee_type"]))}</td><td>{html.escape(str(r["fee_month"] or "-"))}</td><td>৳ {money(r["amount"])}</td></tr></table>'
-            f'<h2 style="text-align:right">মোট: ৳ {money(r["amount"])}</h2>'
-            f'<p>পরিশোধ পদ্ধতি: {html.escape(str(r["method"]))}</p>'
-            f'<div style="text-align:right;margin-top:58px;padding-right:28px">{signature}'
-            f'<div style="display:inline-block;width:175px;border-top:1px solid #0f172a;padding-top:7px">কর্তৃপক্ষের স্বাক্ষর</div></div>'
-            f'<hr style="margin-top:22px"><p style="text-align:center;font-size:10px;color:#64748b">সংরক্ষণ করুন — ধন্যবাদ</p></div>'
+            '<html><head><meta charset="utf-8"><style>'
+            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:11pt;}'
+            'table{border-collapse:collapse;width:100%;}th{background:#e8f4f2;color:#115e59;font-weight:bold;}'
+            'th,td{border:1px solid #b8c9c7;padding:11px;text-align:left;}'
+            '.muted{color:#64748b;font-size:9pt;}'
+            '</style></head><body>'
+            '<div style="width:680px;margin:12px auto;padding:28px;border:2px solid #0f766e;">'
+            '<div style="text-align:center;border-bottom:3px solid #0f766e;padding-bottom:16px;">'
+            f'<div style="font-size:25pt;font-weight:bold;color:#0f3d3a">{center}</div>'
+            '<div style="font-size:14pt;font-weight:bold;margin-top:6px">ফি জমার রসিদ</div>'
+            '<div class="muted">পেমেন্ট গ্রহণের প্রমাণপত্র</div></div>'
+            '<table style="margin-top:20px"><tr>'
+            f'<td><b>রসিদ নম্বর</b><br>{receipt_no}</td>'
+            f'<td><b>তারিখ</b><br>{payment_date}</td></tr><tr>'
+            f'<td><b>শিক্ষার্থীর নাম</b><br>{student}</td>'
+            f'<td><b>শিক্ষার্থী ID</b><br>{student_code}</td></tr>'
+            + (f'<tr><td colspan="2"><b>মোবাইল</b><br>{phone}</td></tr>' if phone else '')
+            + '</table>'
+            '<h3 style="color:#115e59;margin-top:24px">পেমেন্টের বিবরণ</h3>'
+            '<table><tr><th>ফি-এর ধরন</th><th>মাস</th><th style="text-align:right">পরিমাণ</th></tr>'
+            f'<tr><td>{fee_type}</td><td>{fee_month}</td><td style="text-align:right">৳ {money(r["amount"])}</td></tr></table>'
+            f'<div style="text-align:right;margin-top:18px;padding:14px;background:#e8f4f2;'
+            f'font-size:18pt;font-weight:bold;color:#115e59">সর্বমোট: ৳ {money(r["amount"])}</div>'
+            f'<p style="margin-top:18px"><b>পরিশোধ পদ্ধতি:</b> {method}</p>'
+            + (f'<p><b>নোট:</b> {note}</p>' if note else '')
+            + '<table style="margin-top:42px;border:0"><tr><td style="border:0;width:50%"></td>'
+            f'<td style="border:0;text-align:center">{signature}'
+            '<div style="border-top:1px solid #334155;padding-top:8px">কর্তৃপক্ষের স্বাক্ষর</div>'
+            '</td></tr></table>'
+            '<div style="border-top:1px solid #cbd5e1;margin-top:26px;padding-top:12px;'
+            'text-align:center" class="muted">রসিদটি সংরক্ষণ করুন। CCMS ব্যবহারের জন্য ধন্যবাদ।</div>'
+            '</div></body></html>'
         )
 
     def preview_html(self, html_content, title='প্রিন্ট প্রিভিউ'):
