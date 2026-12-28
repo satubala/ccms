@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.1.7 — Improved receipt layout
+
+- Place the coaching logo and centre name side by side in the receipt header.
+- Arrange establishment year, address and phone in a structured centre-information table.
+- Preserve the modern print-friendly receipt design and centered pale PAID watermark.
+- Publish the Windows installer as `CCMS_Setup.exe` on the GitHub Release.
+
 ## v5.1.6 — Branded receipt and coaching identity
 
 - Add a modern, print-friendly fee receipt with a light centered PAID watermark.
