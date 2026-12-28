@@ -7,7 +7,7 @@
 
 | বিষয় | তথ্য |
 | --- | --- |
-| বর্তমান সংস্করণ | [v5.1.6](https://github.com/satubala/ccms/releases/tag/v5.1.6) |
+| বর্তমান সংস্করণ | [v5.1.7](https://github.com/satubala/ccms/releases/tag/v5.1.7) |
 | প্ল্যাটফর্ম | Windows 10/11 (64-bit) |
 | প্রযুক্তি | Python 3.13, PySide6, SQLite |
 | ধরন | Offline-first Desktop Application |
@@ -15,7 +15,7 @@
 
 ## ডাউনলোড ও ইনস্টল
 
-Windows Installer GitHub Actions-এর মাধ্যমে তৈরি হয়। Build সম্পন্ন হয়ে installer asset যুক্ত হলে [CCMS Releases](https://github.com/satubala/ccms/releases) পেজ থেকে সর্বশেষ release-এর `CCMS_Setup.exe` ডাউনলোড করুন।
+Windows Installer এখন [CCMS v5.1.7 Release](https://github.com/satubala/ccms/releases/tag/v5.1.7) পেজে পাওয়া যাচ্ছে। Release-এর Assets অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
 
 বিকল্পভাবে [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml) খুলে সর্বশেষ successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-x64-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান।
 
@@ -42,7 +42,7 @@ Windows Installer GitHub Actions-এর মাধ্যমে তৈরি হ�
 - শিক্ষার্থী ও শিক্ষার্থীর ছবি ব্যবস্থাপনা
 - উপস্থিতি ব্যবস্থাপনা
 - ফি সংগ্রহ, পেমেন্ট ইতিহাস, বকেয়া হিসাব ও প্রিন্টযোগ্য রসিদ
-- আধুনিক রসিদ ডিজাইন এবং হালকা **PAID** watermark
+- আধুনিক print-friendly রসিদ, হালকা centered **PAID** watermark, পাশাপাশি লোগো ও প্রতিষ্ঠানের নাম এবং সাজানো প্রতিষ্ঠানের তথ্য-টেবিল
 - রসিদে ঐচ্ছিক কোচিং পরিচিতি: লোগো, প্রতিষ্ঠানের নাম, প্রতিষ্ঠার বছর, ঠিকানা, যোগাযোগের ফোন এবং প্রধানের নাম; কোনো তথ্য সেট না থাকলে সেটি রসিদে দেখানো হয় না
 - Dashboard, লেনদেন এবং Recycle Bin
 - CSV, Excel ও PDF Export
