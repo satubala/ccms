@@ -1656,17 +1656,16 @@ class MainWindow(QMainWindow):
             logo_url = html.escape(QUrl.fromLocalFile(str(logo_path.resolve())).toString(), quote=True)
             logo_html = f'<img src="{logo_url}" width="72" height="72" style="object-fit:contain;">'
 
-        identity_lines = []
+        identity_cells = []
         if established:
-            identity_lines.append(f'<span>প্রতিষ্ঠিত: {established}</span>')
+            identity_cells.append(f'<td><span>প্রতিষ্ঠিত</span><b>{established}</b></td>')
         if address:
-            identity_lines.append(f'<span>{address}</span>')
+            identity_cells.append(f'<td><span>ঠিকানা</span><b>{address}</b></td>')
         if center_phone:
-            identity_lines.append(f'<span>মোবাইল: {center_phone}</span>')
+            identity_cells.append(f'<td><span>যোগাযোগ</span><b>{center_phone}</b></td>')
         identity_html = (
-            '<div style="margin-top:7px;color:#64748b;font-size:9pt;line-height:1.7;">'
-            + ' &nbsp; | &nbsp; '.join(identity_lines) + '</div>'
-            if identity_lines else ''
+            '<table class="identity"><tr>' + ''.join(identity_cells) + '</tr></table>'
+            if identity_cells else ''
         )
         head_html = (
             f'<div style="font-size:12pt;font-weight:700;margin-bottom:8px;">{head}</div>'
@@ -1686,7 +1685,11 @@ class MainWindow(QMainWindow):
             'table{border-collapse:separate;border-spacing:0;width:100%;}'
             '.receipt{width:680px;margin:10px auto;padding:26px;border:1px solid #d9e4ec;border-radius:18px;}'
             '.topline{height:6px;background:#0f766e;border-radius:4px;margin-bottom:20px;}'
-            '.brand{font-size:23pt;font-weight:800;color:#123b46;}'
+            '.brand{font-size:23pt;font-weight:800;color:#123b46;text-align:left;}'
+            '.identity{width:100%;margin-top:9px;border-collapse:separate;border-spacing:5px 0;}'
+            '.identity td{background:#f5f8fb;border:1px solid #e3ebf1;padding:7px 9px;vertical-align:top;}'
+            '.identity span{display:block;color:#64748b;font-size:8pt;margin-bottom:3px;}'
+            '.identity b{display:block;color:#334155;font-size:9pt;font-weight:600;}'
             '.muted{color:#64748b;font-size:9pt;}'
             '.receipt-title{display:inline-block;margin-top:13px;padding:8px 22px;background:#e9f5f4;'
             'color:#0f766e;font-size:14pt;font-weight:800;border-radius:18px;}'
@@ -1707,11 +1710,12 @@ class MainWindow(QMainWindow):
             '.signline{border-top:1px solid #94a3b8;padding-top:8px;color:#475569;font-size:9pt;}'
             '</style></head><body>'
             '<div class="receipt"><div class="topline"></div>'
-            '<table><tr><td style="width:86px;vertical-align:middle;">' + logo_html + '</td>'
-            '<td style="text-align:center;vertical-align:middle;">'
-            f'<div class="brand">{center}</div>{identity_html}'
+            '<table><tr><td style="width:92px;vertical-align:middle;text-align:left;">' + logo_html + '</td>'
+            '<td style="text-align:left;vertical-align:middle;">'
+            f'<div class="brand">{center}</div>'
             '<div class="receipt-title">ফি জমার রশিদ</div></td></tr></table>'
-            '<table class="meta"><tr>'
+            + identity_html
+            + '<table class="meta"><tr>'
             f'<td><span class="muted">রশিদ নম্বর</span><br><b>{receipt_no}</b></td>'
             f'<td style="text-align:right;"><span class="muted">তারিখ</span><br><b>{payment_date}</b></td>'
             '</tr></table>'
