@@ -1715,7 +1715,7 @@ class MainWindow(QMainWindow):
             f'<div class="brand">{center}</div>'
             '<div class="receipt-title">ফি জমার রশিদ</div></td></tr></table>'
             + identity_html
-            '<table class="meta"><tr>'
+            + '<table class="meta"><tr>'
             f'<td><span class="muted">রশিদ নম্বর</span><br><b>{receipt_no}</b></td>'
             f'<td style="text-align:right;"><span class="muted">তারিখ</span><br><b>{payment_date}</b></td>'
             '</tr></table>'
