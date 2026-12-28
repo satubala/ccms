@@ -1,46 +1,41 @@
 # CCMS Roadmap
 
-This roadmap describes planned and possible improvements for the Coaching Centre Management System (CCMS). Priorities may change based on user feedback, testing, and available development time.
+This roadmap tracks planned maintenance and improvements for the Coaching Centre Management System (CCMS). Priorities may change based on feedback, testing, and available development time.
 
-## Current release: v5.0.0
+## Current release: v5.1.5
 
-- [x] Version 5.0.0 published
-- [x] Windows installer workflow
-- [x] Project documentation and installation instructions
-- [x] Installer tested by the project owner
-- [x] Core application workflows tested: students, attendance, fees, receipts, outstanding fees, and reports
-- [x] Backup creation and restore tested using test data
-- [x] No errors reported during the completed test session
+- [x] v5.1.5 GitHub Release published with a Windows installer asset.
+- [x] Windows installer build available through GitHub Actions.
+- [x] English and Bengali README installation guidance maintained.
+- [x] Automated cloud-backup test workflow added.
+- [x] Latest observed cloud-backup and Windows-installer workflow runs completed successfully.
+- [ ] Complete hands-on smoke testing on supported Windows computers before production use.
 
-## Next milestone: v5.1.0
+A successful CI run confirms that the automated workflow completed; it does not prove every GUI workflow or real-world recovery scenario has been manually tested.
 
-**Goal:** Improve reliability and day-to-day usability without disrupting existing data or established workflows.
+## Next milestone: v5.2.0
 
-### Priority 1 — Reliability and automated testing
+**Goal:** strengthen data safety, release reliability, and day-to-day usability without disrupting existing records.
+
+### Priority 1 — Release and CI reliability
+- [ ] Consolidate overlapping Windows build workflows so each push or release tag does not trigger duplicate installer builds.
+- [ ] Keep automated unit tests and installer packaging in a clearly documented release pipeline.
+- [ ] Verify that bundled Google OAuth configuration is present in the release installer without exposing credentials in logs or artifacts.
+- [ ] Test the installer on a clean Windows 10/11 x64 environment and verify upgrade behavior.
+
+### Priority 2 — Data safety and regression coverage
 - [ ] Expand automated tests for student records, attendance, fees, receipts, and reports.
-- [ ] Add regression tests for backup creation, backup validation, and restore safeguards.
-- [ ] Review error handling so failures show clear, actionable messages.
-- [ ] Verify database migration behavior with a copy of an existing v5.0.0 database.
-
-### Priority 2 — Data safety
+- [ ] Add regression coverage for backup creation, backup validation, restore safeguards, and interrupted Drive uploads.
+- [ ] Verify database migration using a separate copy of an older-version database.
 - [ ] Review Excel import/export validation and failure handling.
-- [ ] Improve backup and recovery instructions with clear, beginner-friendly steps.
-- [ ] Confirm that restore warnings clearly explain which data may be replaced.
-- [ ] Keep sensitive student information, credentials, and recovery keys out of logs and shared reports.
+- [ ] Confirm that logs and exported reports do not expose credentials or unnecessary student information.
 
-### Priority 3 — Usability
-- [ ] Review frequently used student, attendance, and fee workflows for confusing steps.
-- [ ] Improve form validation and field-level guidance where needed.
-- [ ] Review confirmation messages, empty states, and error messages for clarity.
-- [ ] Collect feedback from a small number of users using fictional or properly authorized test data.
-
-### v5.1.0 release checks
-- [ ] Automated test suite passes.
-- [ ] Existing v5.0.0 test database can be safely opened or migrated in a separate test copy.
-- [ ] Backup and restore regression tests pass.
-- [ ] Manual smoke test of the main workflows passes.
-- [ ] Changelog, README, and installer version are updated.
-- [ ] Build and installer workflow completes successfully.
+### Priority 3 — Manual validation and usability
+- [ ] Smoke-test student, attendance, payment, receipt, outstanding-fee, and report workflows on Windows.
+- [ ] Test printing, print preview, and WhatsApp handoff on a real Windows installation.
+- [ ] Test Google sign-in, persistent session, logout, Drive backup, and restore on a replacement test profile/device.
+- [ ] Review error messages, form validation, keyboard navigation, and accessibility.
+- [ ] Collect feedback using fictional or properly authorized test data only.
 
 ## Future ideas
 
