@@ -1,5 +1,7 @@
-#define MyAppName "CCMS — Coaching Center"
-#define MyAppVersion "5.0.0"
+#define MyAppName "CCMS"
+#ifndef MyAppVersion
+  #define MyAppVersion "5.0.0"
+#endif
 #define MyAppPublisher "Satu Kumar Bala"
 #define MyAppExeName "CCMS.exe"
 
@@ -9,7 +11,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\CCMS
-DefaultGroupName={#MyAppName}
+DefaultGroupName=CCMS
 OutputDir=installer_output
 OutputBaseFilename=CCMS_Setup
 Compression=lzma2/ultra64
@@ -31,8 +33,8 @@ Source: "dist\CCMS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 Source: "assets\ccms_logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\CCMS"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\CCMS"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "অ্যাপ চালু করুন"; Flags: postinstall nowait skipifsilent
