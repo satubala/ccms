@@ -186,13 +186,14 @@ def upload_latest_backup(db_path: Path, photo_dir: Path) -> dict:
         archive_path = Path(tmp_dir) / BACKUP_FILE_NAME
         _make_archive(Path(db_path), Path(photo_dir), archive_path)
         existing_id = _backup_file_id(service, folder_id)
-        # Keep the source file handle under our control. MediaFileUpload opens
-        # its own handle, which can remain locked on Windows while the temporary
-        # directory is being removed. Close the stream before TemporaryDirectory
-        # cleanup so Windows can reliably delete the ZIP.
-        with archive_path.open("rb") as archive_file:
+        # Upload from an in-memory stream rather than a file handle. The
+        # Google API resumable uploader can retain its stream between chunks;
+        # on Windows that can keep the temporary ZIP locked during cleanup.
+        # Releasing the stream before TemporaryDirectory exits avoids WinError 32.
+        archive_stream = io.BytesIO(archive_path.read_bytes())
+        try:
             media = MediaIoBaseUpload(
-                archive_file,
+                archive_stream,
                 mimetype="application/zip",
                 chunksize=1024 * 1024,
                 resumable=True,
@@ -209,6 +210,8 @@ def upload_latest_backup(db_path: Path, photo_dir: Path) -> dict:
                     media_body=media,
                     fields="id,name,modifiedTime,size",
                 ).execute()
+        finally:
+            archive_stream.close()
     return result
 
 
