@@ -15,12 +15,7 @@
 
 ## Download and install
 
-**For Windows users:** download the installer from the [latest GitHub Release](https://github.com/satubala/ccms/releases/latest).
-
-1. Open the latest release page.
-2. Download `CCMS_Setup.exe` from the **Assets** section.
-3. Run the installer and follow its instructions.
-4. Launch CCMS after installation.
+**For Windows users:** the Windows installer is built automatically by GitHub Actions. Download the latest successful build from the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml): open the latest successful run, find **Artifacts**, download `CCMS-Windows-Installer`, extract the ZIP, then run `CCMS_Setup.exe`. If a versioned GitHub Release is published, its installer will also be available from the [Releases page](https://github.com/satubala/ccms/releases).
 
 > Only download the installer from this repository's official Releases page. Back up existing application data before installing an update.
 
@@ -104,7 +99,7 @@ This folder includes the SQLite database, backups, logs and student photos.
 - Keep a separate copy of important backups.
 - Do not delete the application-data folder when updating the program.
 
-**Google Drive backup (feature branch):** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
+**Google Drive backup:** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
 
 ## Administrator sign-in\n\nCCMS uses Google OpenID Connect as its only administrator sign-in method. Each launch requires an online Google sign-in; there is no offline login, local password fallback, Recovery Key login or USB recovery login. The Google identity is verified from Google's signed ID token (issuer, audience, expiry and nonce). The stable Google subject ID, not the email address alone, is bound to the local database.\n\nFor an existing database created before Google sign-in, the previous Admin username/password is requested once during migration to prove ownership. After successful linking, CCMS removes the legacy password and recovery hashes from the database and deletes the default recovery files in `%APPDATA%\\CCMS`. Keep a separate backup before upgrading.\n\n## Privacy and security
 
@@ -118,7 +113,7 @@ The application has not yet undergone an independent security audit. Review the 
 
 ## Testing status
 
-The release-preparation checks cover source syntax, repository packaging and basic SQLite schema sanity. They do not replace testing on supported Windows systems.
+The GitHub Actions workflows build the Windows installer and run automated release-preparation and database sanity checks. A successful CI build does not replace hands-on testing on supported Windows systems.
 
 The following areas still require testing on target Windows computers:
 
@@ -132,7 +127,7 @@ The following areas still require testing on target Windows computers:
 ## Documentation
 
 - [Bengali README](README_BN.md)
-- [Bengali v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md)
+- [Bengali v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md) (historical)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
