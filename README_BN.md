@@ -1,38 +1,71 @@
 # CCMS — Coaching Center Management Software
 
-**সংস্করণ:** 5.1.5  
-**প্ল্যাটফর্ম:** Windows 10/11 (64-bit)  
-**প্রযুক্তি:** Python, PySide6, SQLite  
-**ধরণ:** Offline-first Desktop Application
+[![সর্বশেষ রিলিজ](https://img.shields.io/github/v/release/satubala/ccms?display_name=tag)](https://github.com/satubala/ccms/releases/latest)
+[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-CCMS কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার একটি ডেস্কটপ সফটওয়্যার। বর্তমান সোর্সে শিক্ষার্থী ব্যবস্থাপনা, উপস্থিতি, ফি ও পেমেন্ট, রসিদ, রিপোর্ট, WhatsApp-এ বার্তা শেয়ার এবং SQLite Backup/Restore সুবিধা রয়েছে।
+**CCMS** হলো কোচিং সেন্টারের প্রশাসনিক কাজ পরিচালনার জন্য Windows desktop application। এটি Python ও PySide6 দিয়ে তৈরি এবং স্থানীয় তথ্য SQLite database-এ সংরক্ষণ করে। অ্যাপটি offline-first; তবে প্রথম Google Sign-In এবং Google Drive ব্যবহারের জন্য ইন্টারনেট প্রয়োজন।
 
-## এই রিলিজের ফিচার
+| বিষয় | তথ্য |
+| --- | --- |
+| বর্তমান সংস্করণ | [v5.1.6](https://github.com/satubala/ccms/releases/tag/v5.1.6) |
+| প্ল্যাটফর্ম | Windows 10/11 (64-bit) |
+| প্রযুক্তি | Python 3.13, PySide6, SQLite |
+| ধরন | Offline-first Desktop Application |
+| লাইসেন্স | MIT |
+
+## ডাউনলোড ও ইনস্টল
+
+Windows Installer GitHub Actions-এর মাধ্যমে তৈরি হয়। Build সম্পন্ন হয়ে installer asset যুক্ত হলে [CCMS Releases](https://github.com/satubala/ccms/releases) পেজ থেকে সর্বশেষ release-এর `CCMS_Setup.exe` ডাউনলোড করুন।
+
+বিকল্পভাবে [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml) খুলে সর্বশেষ successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-x64-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান।
+
+> শুধু এই repository-এর official GitHub Releases বা Actions artifacts থেকে installer ডাউনলোড করুন। Update করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন। Upgrade-এর সময় application-data folder মুছবেন না।
+
+## স্ক্রিনশট
+
+নিচের স্ক্রিনশটগুলো CCMS-এর বাংলা interface থেকে নেওয়া।
+
+| Dashboard | শিক্ষার্থী ব্যবস্থাপনা |
+| --- | --- |
+| ![CCMS dashboard](docs/dashboard.png) | ![Student management](docs/student-management.png) |
+
+| ফি সংগ্রহ | লেনদেন ও রসিদ |
+| --- | --- |
+| ![Fee collection](docs/fee-collection.png) | ![Transactions and receipts](docs/transaction-and-receipt.png) |
+
+| বকেয়া ফি |
+| --- |
+| ![Outstanding fees](docs/due-fees-management.png) |
+
+## প্রধান ফিচার
 
 - শিক্ষার্থী ও শিক্ষার্থীর ছবি ব্যবস্থাপনা
 - উপস্থিতি ব্যবস্থাপনা
-- ফি, পেমেন্ট, বকেয়া ও রসিদ
+- ফি সংগ্রহ, পেমেন্ট ইতিহাস, বকেয়া হিসাব ও প্রিন্টযোগ্য রসিদ
+- আধুনিক রসিদ ডিজাইন এবং হালকা **PAID** watermark
+- রসিদে ঐচ্ছিক কোচিং পরিচিতি: লোগো, প্রতিষ্ঠানের নাম, প্রতিষ্ঠার বছর, ঠিকানা, যোগাযোগের ফোন এবং প্রধানের নাম; কোনো তথ্য সেট না থাকলে সেটি রসিদে দেখানো হয় না
 - Dashboard, লেনদেন এবং Recycle Bin
 - CSV, Excel ও PDF Export
 - সিস্টেম ব্রাউজারের মাধ্যমে WhatsApp পেমেন্ট বার্তা শেয়ার
 - SQLite Backup ও Restore; Restore-এর আগে safety copy এবং integrity check
-- Google Drive-এ পূর্ণ Backup ও অন্য PC-তে Restore (এটি live multi-PC synchronization নয়)
-- Google OpenID Connect-ভিত্তিক একমাত্র Admin Login; Local Password, Recovery Key বা USB Recovery Login নেই
+- Google Drive-এ পূর্ণ Backup এবং একই Google account ব্যবহার করে অন্য PC-তে Restore
+- যাচাইকৃত Google OpenID Connect-ভিত্তিক Admin Sign-In
+- Windows DPAPI-সুরক্ষিত persistent local Admin session
 - Light, Dark ও System theme
-- Rotating diagnostic log
-- Schema migration ledger
+- Rotating diagnostic log এবং schema migration ledger
 - Read-only System Health panel: database integrity, foreign-key check, migration history, disk space, সর্বশেষ backup time এবং record count
 
-System Health শুধু তথ্য দেখায়; এটি স্বয়ংক্রিয়ভাবে ডেটা repair করে না। বাস্তব ব্যবহারের আগে Windows-এ সব workflow পরীক্ষা করুন।
+System Health panel শুধু অবস্থা দেখায়; এটি স্বয়ংক্রিয়ভাবে ডেটা repair করে না। বাস্তব ব্যবহারের আগে সমর্থিত Windows কম্পিউটারে সব workflow পরীক্ষা করুন।
 
 ## প্রয়োজনীয়তা
 
 - Windows 10/11, 64-bit
-- সোর্স থেকে চালানো/বিল্ড করার জন্য Python 3.13 x64
+- সোর্স থেকে চালানো বা build করার জন্য Python 3.13 x64
 - `requirements.txt`-এ থাকা dependency
-- Windows installer তৈরির জন্য Inno Setup 6 অথবা 7
 
 ## সোর্স থেকে চালানো
+
+PowerShell-এ project folder খুলে চালান:
 
 ```powershell
 py -3.13 -m venv .venv
@@ -44,19 +77,15 @@ python main.py
 
 Windows-এ বিকল্পভাবে `run_windows.bat` চালানো যায়।
 
-## Windows Installer ডাউনলোড
-
-Windows Installer GitHub Actions দিয়ে স্বয়ংক্রিয়ভাবে তৈরি হয়। [Build and publish CCMS](https://github.com/satubala/ccms/actions/workflows/windows-release.yml) পেজে গিয়ে সর্বশেষ সফল run খুলুন। **Artifacts** অংশ থেকে `CCMS-Windows-x64-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। সর্বশেষ versioned Installer সরাসরি [Latest Release](https://github.com/satubala/ccms/releases/latest) থেকেও পাওয়া যাবে।
-
-## নিজে Build করতে চাইলে
+## Windows Installer নিজে Build করা
 
 1. `build_exe.bat` চালিয়ে PyInstaller application folder তৈরি করুন।
 2. Inno Setup 6 অথবা 7 ইনস্টল করুন।
 3. `build_setup.bat` চালিয়ে `installer_output/CCMS_Setup.exe` তৈরি করুন।
 
-Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency এবং build output যাচাই করুন।
+Build script PyPI থেকে package download করতে পারে। Installer বিতরণের আগে dependency version এবং build output যাচাই করুন। Repository-এর source files-এর মধ্যে prebuilt executable রাখা নেই।
 
-## ডেটা কোথায় থাকে ও Backup
+## ডেটা সংরক্ষণের স্থান ও Backup
 
 CCMS-এর local application data থাকে:
 
@@ -64,49 +93,74 @@ CCMS-এর local application data থাকে:
 %APPDATA%\CCMS
 ```
 
-এখানে SQLite database, backup, log এবং শিক্ষার্থীর ছবি সংরক্ষিত হয়। পুরোনো installation upgrade করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন এবং আলাদা নিরাপদ স্থানে রাখুন। আপডেটের সময় application-data folder মুছবেন না।
+এই folder-এ SQLite database, backup, log, শিক্ষার্থীর ছবি এবং প্রয়োজনীয় application files থাকে।
 
-**গুরুত্বপূর্ণ:** এটি offline-first এবং প্রতি কম্পিউটারভিত্তিক অ্যাপ। বর্তমান রিলিজে একাধিক কম্পিউটারের live synchronization বা cloud backup নেই।
+- Upgrade-এর আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন।
+- গুরুত্বপূর্ণ backup-এর আলাদা copy নিরাপদ স্থানে রাখুন।
+- Update করার সময় application-data folder মুছবেন না।
 
-## Admin Login\n\nCCMS চালু করতে প্রতিবার অনলাইনে অনুমোদিত Google Account দিয়ে Sign in করতে হবে। Offline Login বা Local Password fallback নেই। Google-এর signed ID token-এর issuer, audience, expiry ও nonce যাচাই করা হয়; email নয়, স্থায়ী Google subject ID দিয়ে Admin account bind করা হয়।\n\nপুরোনো installation-এ প্রথম Google linking-এর সময় একবার আগের Admin username/password দিয়ে ownership যাচাই করতে হবে। সফল হলে database থেকে পুরোনো password ও recovery hash মুছে ফেলা হয় এবং `%APPDATA%\\CCMS`-এর default recovery files সরানো হয়। Upgrade-এর আগে আলাদা backup রাখুন।\n\n## গোপনীয়তা ও নিরাপত্তা
+**Google Drive Backup:** CCMS SQLite database ও শিক্ষার্থীর ছবিসহ পূর্ণ cloud backup তৈরি করতে পারে এবং Google authorization-এর পর অন্য PC-তে Restore করতে পারে। এটি backup/restore সুবিধা—একাধিক কম্পিউটারের live synchronization নয়। OAuth configuration ও security limitation জানতে [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) দেখুন।
 
-Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং পেমেন্ট রেকর্ড থাকতে পারে। বাস্তব database, backup, log, recovery file বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না। Test-এর জন্য কৃত্রিম (synthetic) data ব্যবহার করুন। Recovery material নিরাপদে রাখুন।
+## Admin Sign-In ও Local Session
+
+CCMS administrator account যাচাই ও link করার জন্য Google OpenID Connect ব্যবহার করে। প্রথম Sign-In-এর সময় ইন্টারনেট প্রয়োজন। সফল verification-এর পর Windows DPAPI-সুরক্ষিত local session তৈরি হয়; ফলে একই Windows user সাময়িক internet outage হলেও CCMS আবার খুলতে পারেন। এটি persistent local session, আলাদা offline password login নয়।
+
+Google Sign-In চালুর আগের database হলে account link করার সময় ownership যাচাইয়ের জন্য একবার পুরোনো administrator credential চাওয়া হতে পারে। Upgrade-এর আগে database backup নিন এবং অ্যাপের migration নির্দেশনা অনুসরণ করুন।
+
+এই session বর্তমান Windows user profile-এর সঙ্গে যুক্ত। একই unlocked Windows account ব্যবহার করতে পারলে অন্য কেউও CCMS খুলতে পারে। Shared computer-এ কাজ শেষে অবশ্যই **Logout** করুন।
+
+## Google Drive Backup-এর আচরণ
+
+- Google Drive backup authorization, CCMS Google Admin Sign-In থেকে আলাদা। **Settings → Backup** থেকে Drive connect করুন এবং প্রদর্শিত account যাচাই করুন।
+- Database-এ গুরুত্বপূর্ণ পরিবর্তন হলে পূর্ণ backup queue-তে যোগ হয়।
+- Upload ব্যর্থ হলে বা computer offline থাকলে pending backup queue-তে থাকে। অ্যাপ চালু এবং Drive connected থাকা অবস্থায় internet ফিরে এলে retry হয়।
+- Drive backup client-side encrypted নয়। Connected Google Drive account-এ প্রবেশাধিকার থাকা ব্যক্তি backup-এর তথ্য দেখতে পারেন।
+
+### Google OAuth Setup
+
+Google Desktop OAuth client JSON ফাইলটি `%APPDATA%\CCMS\google_oauth_client.json` স্থানে রাখুন। Admin Sign-In এবং Drive authorization-এ একই Desktop OAuth client configuration ব্যবহৃত হলেও authorization scope আলাদা।
+
+## গোপনীয়তা ও নিরাপত্তা
+
+Database-এ ব্যক্তিগত তথ্য, শিক্ষার্থীর ছবি, অভিভাবকের যোগাযোগের তথ্য এবং payment record থাকতে পারে।
+
+- বাস্তব database, backup, log, recovery file, activation material বা শিক্ষার্থীর ছবি GitHub-এ commit করবেন না।
+- Test-এর জন্য synthetic (কৃত্রিম) data ব্যবহার করুন।
+- Recovery material নিরাপদে রাখুন এবং শুধু নির্ধারিত administrator-এর সঙ্গে শেয়ার করুন।
 
 এই সফটওয়্যার এখনো স্বাধীন security audit-এর মধ্য দিয়ে যায়নি। বাস্তব তথ্য ব্যবহারের আগে source review করুন এবং production-এর বাইরে পরীক্ষা করুন।
 
 ## পরীক্ষার অবস্থা
 
-GitHub Actions স্বয়ংক্রিয়ভাবে Windows Installer তৈরি করে এবং release-preparation ও database sanity test চালায়। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি:
+GitHub Actions Windows Installer তৈরি করে এবং automated release-preparation ও database sanity test চালায়। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি।
+
+Target Windows computer-এ বিশেষভাবে পরীক্ষা করুন:
 
 - GUI workflow ও accessibility
-- PyInstaller EXE এবং Inno Setup installer
+- PyInstaller application এবং Inno Setup installer
 - Printing ও print preview
 - WhatsApp handoff
 - বাস্তব Backup, Restore ও recovery
 - পুরোনো database-এর copy দিয়ে upgrade
 
-পুরোনো সংস্করণের বাংলা release notes: `CHANGELOG_v5.0.0_BN.md`। ইংরেজি নির্দেশনার জন্য `README.md` দেখুন।
+## ডকুমেন্টেশন
+
+- [English README](README.md)
+- [Changelog](CHANGELOG.md)
+- [পুরোনো বাংলা v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## অবদান
 
-Bug fix ও উন্নয়নে অবদান স্বাগত। `CONTRIBUTING.md` পড়ুন এবং test-এ synthetic data ব্যবহার করুন। Security issue জানানোর নিয়ম `SECURITY.md`-এ আছে।
+Bug fix ও উন্নয়নে অবদান স্বাগত। অবদান রাখার আগে [CONTRIBUTING.md](CONTRIBUTING.md) পড়ুন, test-এ synthetic data ব্যবহার করুন এবং security issue জানানোর জন্য [SECURITY.md](SECURITY.md)-এর নির্দেশনা অনুসরণ করুন।
 
 ## লাইসেন্স
 
-CCMS MIT License-এর অধীনে প্রকাশিত। বিস্তারিত `LICENSE` ফাইলে।
+CCMS [MIT License](LICENSE)-এর অধীনে প্রকাশিত।
 
+---
 
-## Google Login Session ও Drive Auto Backup
+**Application-এর maintainer/publisher metadata:** Satu Kumar Bala।
 
-- প্রথমবার Admin Google Sign-In করতে ইন্টারনেট লাগবে।
-- সফল Login-এর পর Windows DPAPI দিয়ে সুরক্ষিত local session থাকবে। অ্যাপ বন্ধ/চালু বা সাময়িক Internet বিচ্ছিন্ন হলেও Logout হবে না।
-- Session-এর মেয়াদ স্বয়ংক্রিয়ভাবে শেষ হবে না। অ্যাপের **Logout** বাটনে চাপলে session মুছে যাবে; পরেরবার অনলাইনে Google Sign-In লাগবে।
-- Google password বা OAuth access/refresh token এই session ফাইলে রাখা হয় না।
-- একই Windows user account ব্যবহার করতে পারলে অন্য কেউও CCMS খুলতে পারে। Shared PC-তে কাজ শেষে Logout করুন।
-- Google Drive Backup-এর account আলাদাভাবে **Settings → Backup** থেকে Connect করতে হবে। সেখানে কোন Drive account যুক্ত আছে তা দেখা যাবে।
-- শিক্ষার্থী, পেমেন্ট, উপস্থিতি ও প্রাসঙ্গিক ডেটা পরিবর্তনে Backup queue হবে। Internet না থাকলে Pending থাকবে; অ্যাপ চালু এবং Drive যুক্ত থাকা অবস্থায় Internet ফিরলে স্বয়ংক্রিয় retry হবে।
-- Drive backup client-side encrypted নয়; Drive account-এ প্রবেশাধিকার থাকলে backup data পড়া সম্ভব।
-
-### Google OAuth Setup
-
-Google Desktop OAuth client JSON ফাইলটি `%APPDATA%\\CCMS\\google_oauth_client.json` স্থানে রাখুন। Admin Sign-In এবং Drive Backup আলাদা authorization scope ব্যবহার করে।
+Bug report, feature request বা উন্নয়নের প্রস্তাব জানাতে [GitHub Issue খুলুন](https://github.com/satubala/ccms/issues)।
