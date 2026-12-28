@@ -7,7 +7,7 @@
 
 | Detail | Information |
 | --- | --- |
-| Current release | [v5.0.0](https://github.com/satubala/ccms/releases/tag/v5.0.0) |
+| Current release | [v5.1.5](https://github.com/satubala/ccms/releases/latest) |
 | Platform | Windows 10/11 (64-bit) |
 | Technology | Python 3.13, PySide6, SQLite |
 | Application type | Offline-first desktop software |
