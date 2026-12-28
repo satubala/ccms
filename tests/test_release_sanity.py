@@ -18,13 +18,21 @@ class ReleaseSanityTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source)
 
-    def test_version_is_515(self):
+    def test_version_is_516(self):
         match = re.search(r"^APP_VERSION\s*=\s*['\"]([^'\"]+)", self.source, re.M)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "5.1.5")
+        self.assertEqual(match.group(1), "5.1.6")
 
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
+
+    def test_receipt_branding_and_optional_center_identity_fields(self):
+        self.assertIn("PAID", self.source)
+        self.assertIn("established_year", self.source)
+        self.assertIn("center_address", self.source)
+        self.assertIn("center_phone", self.source)
+        self.assertIn("center_logo_path", self.source)
+        self.assertIn("def choose_center_logo", self.source)
 
     def test_schema_executes_in_sqlite(self):
         schema_node = next(

@@ -1,5 +1,14 @@
 # Changelog
 
+## v5.1.6 — Branded receipt and coaching identity
+
+- Add a modern, print-friendly fee receipt with a light centered PAID watermark.
+- Allow coaching name, logo, establishment year, address, phone number, and head name to be configured in Settings.
+- Show only optional coaching identity details that have been configured.
+- Remove promotional return-visit wording from the receipt.
+
+## Earlier development notes
+
 ## Unreleased — Persistent Google Session and resilient Drive backup
 
 - Persist the verified Google Admin identity in a Windows DPAPI-protected local session.
