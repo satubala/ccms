@@ -211,6 +211,11 @@ def init_db():
         student_cols = {r['name'] for r in c.execute('PRAGMA table_info(students)')}
         if 'deleted_student_code' not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN deleted_student_code TEXT DEFAULT NULL")
+        # Separate parent names for clearer student identification; existing guardian data is preserved.
+        if 'father_name' not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN father_name TEXT DEFAULT ''")
+        if 'mother_name' not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN mother_name TEXT DEFAULT ''")
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
@@ -590,6 +595,8 @@ class StudentDialog(QDialog):
         self.batch = QLineEdit()
         self.roll = QLineEdit()
         self.guardian = QLineEdit()
+        self.father_name = QLineEdit()
+        self.mother_name = QLineEdit()
         self.phone = QLineEdit()
         self.wa = QLineEdit()
         self.fee = QDoubleSpinBox()
@@ -604,7 +611,9 @@ class StudentDialog(QDialog):
             ('শ্রেণি', self.cls),
             ('ব্যাচ', self.batch),
             ('রোল', self.roll),
-            ('অভিভাবকের নাম', self.guardian),
+            ('অভিভাবকের নাম (পুরোনো তথ্য)', self.guardian),
+            ('বাবার নাম', self.father_name),
+            ('মায়ের নাম', self.mother_name),
             ('মোবাইল', self.phone),
             ('WhatsApp নম্বর', self.wa),
             ('মাসিক বেতন', self.fee),
@@ -641,6 +650,7 @@ class StudentDialog(QDialog):
             for w, k in [
                 (self.name, 'name'), (self.code, 'student_code'), (self.cls, 'class_name'),
                 (self.batch, 'batch'), (self.roll, 'roll'), (self.guardian, 'guardian'),
+                (self.father_name, 'father_name'), (self.mother_name, 'mother_name'),
                 (self.phone, 'phone'), (self.wa, 'whatsapp'), (self.address, 'address')
             ]:
                 if hasattr(w, 'setText'):
@@ -685,6 +695,7 @@ class StudentDialog(QDialog):
         return (
             self.code.text().strip() or None, self.name.text().strip(), self.cls.text().strip(),
             self.batch.text().strip(), self.roll.text().strip(), self.guardian.text().strip(),
+            self.father_name.text().strip(), self.mother_name.text().strip(),
             self.phone.text().strip(), self.wa.text().strip(), self.fee.value(),
             self.address.toPlainText().strip(), self.photo_path
         )
@@ -707,13 +718,18 @@ class PaymentDialog(QDialog):
         self.student.setMaxVisibleItems(12)
         self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
         for s in students:
-            self.student.addItem(f"{s['name']} — {s['student_code'] or s['id']}", s['id'])
+            display = (
+                f"{s['name']} | শ্রেণি: {s['class_name'] or '—'} | রোল: {s['roll'] or '—'} | "
+                f"পিতা: {s['father_name'] or s['guardian'] or '—'} | মাতা: {s['mother_name'] or '—'} | "
+                f"মোবাইল: {s['phone'] or '—'} | ID: {s['student_code'] or s['id']}"
+            )
+            self.student.addItem(display, s['id'])
         student_completer = QCompleter(self.student.model(), self.student)
         student_completer.setCaseSensitivity(Qt.CaseInsensitive)
         student_completer.setFilterMode(Qt.MatchContains)
         student_completer.setCompletionMode(QCompleter.PopupCompletion)
         self.student.setCompleter(student_completer)
-        self.student.lineEdit().setPlaceholderText('নাম অথবা শিক্ষার্থী ID লিখে খুঁজুন')
+        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, রোল, বাবা-মা, মোবাইল বা ID লিখে খুঁজুন')
         self.kind = QComboBox()
         self.kind.addItems(['মাসিক বেতন', 'ভর্তি ফি', 'পরীক্ষার ফি', 'অন্যান্য ফি'])
         self.month = QLineEdit(month or date.today().strftime('%Y-%m'))
@@ -1432,10 +1448,10 @@ class MainWindow(QMainWindow):
         term = q.text().strip() if q else ''
         with connect() as c:
             rows = c.execute(
-                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ?) order by id desc",
-                tuple([f'%{term}%'] * 4)
+                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ? or coalesce(roll,'') like ? or coalesce(father_name,'') like ? or coalesce(mother_name,'') like ? or coalesce(guardian,'') like ?) order by id desc",
+                tuple([f'%{term}%'] * 8)
             ).fetchall()
-        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'batch', 'roll', 'phone', 'monthly_fee'])
+        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'batch', 'roll', 'father_name', 'mother_name', 'phone', 'monthly_fee'])
 
     def selected_id(self, t):
         rows = t.selectionModel().selectedRows()
@@ -1453,7 +1469,7 @@ class MainWindow(QMainWindow):
             try:
                 with connect() as c:
                     cur = c.execute(
-                        'insert into students(student_code,name,class_name,batch,roll,guardian,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?)',
+                        'insert into students(student_code,name,class_name,batch,roll,guardian,father_name,mother_name,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                         (*vals, datetime.now().isoformat(timespec='seconds'))
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -1486,7 +1502,7 @@ class MainWindow(QMainWindow):
                 vals = d.values()
                 with connect() as c:
                     c.execute(
-                        'update students set student_code=?,name=?,class_name=?,batch=?,roll=?,guardian=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
+                        'update students set student_code=?,name=?,class_name=?,batch=?,roll=?,guardian=?,father_name=?,mother_name=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
                         (*vals, sid)
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
