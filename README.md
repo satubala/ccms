@@ -7,7 +7,7 @@
 
 | Detail | Information |
 | --- | --- |
-| Current release | [v5.1.6](https://github.com/satubala/ccms/releases/tag/v5.1.6) |
+| Current release | [v5.1.7](https://github.com/satubala/ccms/releases/tag/v5.1.7) |
 | Platform | Windows 10/11 (64-bit) |
 | Technology | Python 3.13, PySide6, SQLite |
 | Application type | Offline-first desktop software |
@@ -15,7 +15,7 @@
 
 ## Download and install
 
-The Windows installer is built by GitHub Actions. Visit the [CCMS Releases page](https://github.com/satubala/ccms/releases) and download `CCMS_Setup.exe` from the latest release when the build has finished and the installer asset is available.
+The Windows installer is available on the [CCMS v5.1.7 release page](https://github.com/satubala/ccms/releases/tag/v5.1.7). Download `CCMS_Setup.exe` from the release assets. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
 
 You can also open the [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml), select the latest successful run, and download the `CCMS-Windows-x64-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`.
 
@@ -42,7 +42,7 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 - Student records and student-photo management
 - Attendance management
 - Fee collection, payment history, outstanding balances and printable receipts
-- Modern receipt layout with a pale **PAID** watermark
+- Modern print-friendly receipt with a pale centered **PAID** watermark, side-by-side logo and centre name, and a structured centre-information table
 - Optional coaching identity on receipts: logo, centre name, establishment year, address, contact phone and head name; unset fields are omitted
 - Dashboard, transactions and recycle-bin workflows
 - CSV, Excel and PDF export features
