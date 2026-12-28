@@ -17,7 +17,7 @@
 
 **For Windows users:** the Windows installer is built automatically by GitHub Actions. Download the latest successful build from the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml): open the latest successful run, find **Artifacts**, download `CCMS-Windows-Installer`, extract the ZIP, then run `CCMS_Setup.exe`. If a versioned GitHub Release is published, its installer will also be available from the [Releases page](https://github.com/satubala/ccms/releases).
 
-> Only download the installer from this repository's official Releases page. Back up existing application data before installing an update.
+> Download installers only from this repository's official GitHub Actions artifacts or Releases. Back up existing application data before installing an update.
 
 ## Screenshots
 
@@ -101,7 +101,14 @@ This folder includes the SQLite database, backups, logs and student photos.
 
 **Google Drive backup:** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
 
-## Administrator sign-in\n\nCCMS uses Google OpenID Connect as its only administrator sign-in method. Each launch requires an online Google sign-in; there is no offline login, local password fallback, Recovery Key login or USB recovery login. The Google identity is verified from Google's signed ID token (issuer, audience, expiry and nonce). The stable Google subject ID, not the email address alone, is bound to the local database.\n\nFor an existing database created before Google sign-in, the previous Admin username/password is requested once during migration to prove ownership. After successful linking, CCMS removes the legacy password and recovery hashes from the database and deletes the default recovery files in `%APPDATA%\\CCMS`. Keep a separate backup before upgrading.\n\n## Privacy and security
+## Administrator sign-in
+
+CCMS uses Google OpenID Connect to link and verify the administrator account. The first sign-in requires an internet connection. After successful verification, a Windows DPAPI-protected local session allows the same Windows user to reopen CCMS during temporary internet outages without signing in again. This is a persistent local session, not a separate offline password login.
+
+For an existing database created before Google sign-in, the previous administrator credentials may be requested once to verify ownership during account linking. Back up the database before upgrading and follow the in-app migration prompts.
+
+
+## Privacy and security
 
 The database can contain personally identifiable information, student photographs, guardian contact details and payment records.
 
@@ -146,7 +153,7 @@ CCMS is distributed under the [MIT License](LICENSE).
 For bugs, feature requests and improvements, please [open an issue](https://github.com/satubala/ccms/issues).
 
 
-## Google sign-in session and Drive auto-backup
+## Google sign-in session and Drive backup behavior
 
 - The first administrator sign-in requires an internet connection and verifies the linked Google account using OpenID Connect.
 - After successful sign-in, CCMS stores only the verified Google account subject and email in a Windows DPAPI-protected local session. It does not store the Google password or OIDC access/refresh tokens.
