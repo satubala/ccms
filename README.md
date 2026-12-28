@@ -3,11 +3,11 @@
 [![Latest release](https://img.shields.io/github/v/release/satubala/ccms?display_name=tag)](https://github.com/satubala/ccms/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**CCMS** is an offline-first desktop application for coaching-centre administration, built with Python and PySide6 and using SQLite for local data storage.
+**CCMS** is an offline-first Windows desktop application for coaching-centre administration. It is built with Python and PySide6 and stores its working data locally in SQLite.
 
 | Detail | Information |
 | --- | --- |
-| Current release | [v5.1.5](https://github.com/satubala/ccms/releases/latest) |
+| Current release | [v5.1.6](https://github.com/satubala/ccms/releases/tag/v5.1.6) |
 | Platform | Windows 10/11 (64-bit) |
 | Technology | Python 3.13, PySide6, SQLite |
 | Application type | Offline-first desktop software |
@@ -15,9 +15,11 @@
 
 ## Download and install
 
-**For Windows users:** the Windows installer is built automatically by GitHub Actions. Download the latest successful build from the [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml): open the latest successful run, find **Artifacts**, download `CCMS-Windows-x64-Installer`, extract the ZIP, then run `CCMS_Setup.exe`. The latest versioned installer is also available from the [Releases page](https://github.com/satubala/ccms/releases/latest).
+The Windows installer is built by GitHub Actions. Visit the [CCMS Releases page](https://github.com/satubala/ccms/releases) and download `CCMS_Setup.exe` from the latest release when the build has finished and the installer asset is available.
 
-> Download installers only from this repository's official GitHub Actions artifacts or Releases. Back up existing application data before installing an update.
+You can also open the [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml), select the latest successful run, and download the `CCMS-Windows-x64-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`.
+
+> Download installers only from this repository's official GitHub Releases or Actions artifacts. Back up existing application data before installing an update. Do not delete the application-data folder when upgrading.
 
 ## Screenshots
 
@@ -39,16 +41,18 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 
 - Student records and student-photo management
 - Attendance management
-- Fee and payment records, outstanding balances and receipts
+- Fee collection, payment history, outstanding balances and printable receipts
+- Modern receipt layout with a pale **PAID** watermark
+- Optional coaching identity on receipts: logo, centre name, establishment year, address, contact phone and head name; unset fields are omitted
 - Dashboard, transactions and recycle-bin workflows
 - CSV, Excel and PDF export features
 - WhatsApp payment-message sharing through the system browser
 - SQLite backup and restore, including a pre-restore safety copy and integrity checks
-- Optional Google Drive backup on local data changes and restore on a replacement PC using the same Google account
-- Google-only administrator sign-in using verified OpenID Connect identity (no local password or recovery-key login)
+- Optional Google Drive backup and restore on a replacement PC using the same Google account
+- Google-only administrator sign-in using verified OpenID Connect identity
+- Persistent local administrator session protected by Windows DPAPI
 - Light, dark and system themes
-- Rotating diagnostic logs
-- Schema migration ledger
+- Rotating diagnostic logs and a schema migration ledger
 - Read-only System Health panel for database integrity, foreign-key checks, migration history, disk space, latest backup time and record counts
 
 Feature availability and behavior should be verified on the target Windows environment before production use. The System Health panel is diagnostic; it does not automatically repair data.
@@ -83,7 +87,7 @@ To build the application yourself:
 2. Install Inno Setup 6 or 7.
 3. Run `build_setup.bat` to create `installer_output/CCMS_Setup.exe`.
 
-The build scripts may download packages from PyPI. Review dependency versions and build output before distributing an installer. The repository does not include a prebuilt executable in its source files; download the packaged installer from the Releases page.
+The build scripts may download packages from PyPI. Review dependency versions and build output before distributing an installer. The repository does not include a prebuilt executable in its source files.
 
 ## Data location and backups
 
@@ -93,20 +97,32 @@ CCMS stores its local application data under:
 %APPDATA%\CCMS
 ```
 
-This folder includes the SQLite database, backups, logs and student photos.
+This folder includes the SQLite database, backups, logs, student photos and related application files.
 
 - Create a complete backup from within the application before upgrading.
 - Keep a separate copy of important backups.
 - Do not delete the application-data folder when updating the program.
 
-**Google Drive backup:** CCMS can create a complete cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google sign-in. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
+**Google Drive backup:** CCMS can create a full cloud backup of its SQLite database and student photos, then restore it on a replacement PC after Google authorization. This is backup/restore, not live multi-computer synchronization. See [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md) for OAuth configuration and security limitations.
 
-## Administrator sign-in
+## Administrator sign-in and local session
 
-CCMS uses Google OpenID Connect to link and verify the administrator account. The first sign-in requires an internet connection. After successful verification, a Windows DPAPI-protected local session allows the same Windows user to reopen CCMS during temporary internet outages without signing in again. This is a persistent local session, not a separate offline password login.
+CCMS uses Google OpenID Connect to link and verify the administrator account. The first sign-in requires an internet connection. After successful verification, a Windows DPAPI-protected local session lets the same Windows user reopen CCMS during temporary internet outages without signing in again. This is a persistent local session, not a separate offline password login.
 
 For an existing database created before Google sign-in, the previous administrator credentials may be requested once to verify ownership during account linking. Back up the database before upgrading and follow the in-app migration prompts.
 
+The persistent session is tied to the current Windows user profile. Anyone who can use that same unlocked Windows account can open CCMS, so explicitly log out on shared computers.
+
+## Google Drive backup behavior
+
+- Google Drive backup authorization is separate from CCMS Google Admin sign-in. Configure it in **Settings → Backup** and verify the displayed Drive account.
+- Meaningful database changes are queued for a debounced full backup.
+- If Drive upload fails or the computer is offline, the pending backup remains queued and the app retries while it is running and Drive is connected.
+- A Drive backup is not client-side encrypted. Anyone with access to the connected Drive account can access its contents.
+
+### OAuth setup
+
+Place the Google Desktop OAuth client JSON at `%APPDATA%\CCMS\google_oauth_client.json`. The same Desktop OAuth client configuration is used by the separate sign-in and Drive authorization flows; their authorization scopes remain separate.
 
 ## Privacy and security
 
@@ -120,7 +136,7 @@ The application has not yet undergone an independent security audit. Review the 
 
 ## Testing status
 
-The GitHub Actions workflows build the Windows installer and run automated release-preparation and database sanity checks. A successful CI build does not replace hands-on testing on supported Windows systems.
+GitHub Actions builds the Windows installer and runs automated release-preparation and database sanity checks. A successful CI build does not replace hands-on testing on supported Windows systems.
 
 The following areas still require testing on target Windows computers:
 
@@ -134,6 +150,7 @@ The following areas still require testing on target Windows computers:
 ## Documentation
 
 - [Bengali README](README_BN.md)
+- [Changelog](CHANGELOG.md)
 - [Bengali v5.0.0 release notes](CHANGELOG_v5.0.0_BN.md) (historical)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
@@ -151,18 +168,3 @@ CCMS is distributed under the [MIT License](LICENSE).
 **Maintainer/publisher metadata in the application:** Satu Kumar Bala.
 
 For bugs, feature requests and improvements, please [open an issue](https://github.com/satubala/ccms/issues).
-
-
-## Google sign-in session and Drive backup behavior
-
-- The first administrator sign-in requires an internet connection and verifies the linked Google account using OpenID Connect.
-- After successful sign-in, CCMS stores only the verified Google account subject and email in a Windows DPAPI-protected local session. It does not store the Google password or OIDC access/refresh tokens.
-- The session persists across app restarts and temporary internet outages. It does not expire automatically. Use **Logout** in the application to clear it; the next launch then requires online Google sign-in.
-- This persistent session is tied to the current Windows user profile. Anyone who can use that same unlocked Windows account can open CCMS, so explicitly log out on shared computers.
-- Google Drive backup authorization is separate from CCMS Google Admin sign-in. Configure it in **Settings → Backup** and verify the displayed Drive account.
-- Meaningful database changes are queued for a debounced full backup. If Drive upload fails or the computer is offline, the pending backup remains queued and the app retries while it is running and Drive is connected.
-- A Drive backup is not client-side encrypted. Anyone with access to the connected Drive account can access its contents.
-
-### OAuth setup
-
-Place the Google Desktop OAuth client JSON at `%APPDATA%\\CCMS\\google_oauth_client.json`. The same Desktop OAuth client configuration is used by the separate sign-in and Drive authorization flows; the authorization scopes remain separate.
