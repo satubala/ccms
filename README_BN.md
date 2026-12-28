@@ -46,7 +46,7 @@ Windows-এ বিকল্পভাবে `run_windows.bat` চালানো 
 
 ## Windows Installer ডাউনলোড
 
-Windows Installer GitHub Actions দিয়ে স্বয়ংক্রিয়ভাবে তৈরি হয়। [Build Windows installer](https://github.com/satubala/ccms/actions/workflows/build-windows.yml) পেজে গিয়ে সর্বশেষ সফল run খুলুন। **Artifacts** অংশ থেকে `CCMS-Windows-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। কোনো versioned GitHub Release প্রকাশিত থাকলে [Releases পেজ](https://github.com/satubala/ccms/releases) থেকেও Installer পাওয়া যাবে।
+Windows Installer GitHub Actions দিয়ে স্বয়ংক্রিয়ভাবে তৈরি হয়। [Build and publish CCMS](https://github.com/satubala/ccms/actions/workflows/windows-release.yml) পেজে গিয়ে সর্বশেষ সফল run খুলুন। **Artifacts** অংশ থেকে `CCMS-Windows-x64-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। সর্বশেষ versioned Installer সরাসরি [Latest Release](https://github.com/satubala/ccms/releases/latest) থেকেও পাওয়া যাবে।
 
 ## নিজে Build করতে চাইলে
 
