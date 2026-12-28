@@ -30,10 +30,18 @@ if not defined ISCC (
     exit /b 1
 )
 
+REM Read the application version from main.py so the installer always matches the build.
+for /f "tokens=3 delims=' " %%V in ('findstr /b "APP_VERSION =" main.py') do set "CCMS_VERSION=%%V"
+if not defined CCMS_VERSION (
+    echo Could not read APP_VERSION from main.py.
+    goto failed
+)
+
 if not exist "installer_output" mkdir "installer_output"
 
+echo Building CCMS version %CCMS_VERSION%
 echo Using Inno Setup compiler: %ISCC%
-"%ISCC%" "installer.iss"
+"%ISCC%" /DMyAppVersion=%CCMS_VERSION% "installer.iss"
 if errorlevel 1 goto failed
 if not exist "installer_output\CCMS_Setup.exe" goto failed
 
