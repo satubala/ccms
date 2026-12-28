@@ -15,7 +15,7 @@
 
 ## Download and install
 
-**For Windows users:** the Windows installer is built automatically by GitHub Actions. Download the latest successful build from the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml): open the latest successful run, find **Artifacts**, download `CCMS-Windows-Installer`, extract the ZIP, then run `CCMS_Setup.exe`. If a versioned GitHub Release is published, its installer will also be available from the [Releases page](https://github.com/satubala/ccms/releases).
+**For Windows users:** the Windows installer is built automatically by GitHub Actions. Download the latest successful build from the [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml): open the latest successful run, find **Artifacts**, download `CCMS-Windows-x64-Installer`, extract the ZIP, then run `CCMS_Setup.exe`. The latest versioned installer is also available from the [Releases page](https://github.com/satubala/ccms/releases/latest).
 
 > Download installers only from this repository's official GitHub Actions artifacts or Releases. Back up existing application data before installing an update.
 
