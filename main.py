@@ -1886,6 +1886,7 @@ class MainWindow(QMainWindow):
             phone = '880' + phone
         with connect() as c:
             cfg = {x['key']: x['value'] for x in c.execute("select key,value from settings where key in ('center_name','head_name')").fetchall()}
+            fee_items = c.execute('select fee_type,fee_month,amount from payment_items where payment_id=? order by id', (r['id'],)).fetchall()
         center = cfg.get('center_name') or APP_NAME
         head = cfg.get('head_name') or ''
         if phone and not (phone.startswith('8801') and len(phone) == 13):
@@ -1900,7 +1901,8 @@ class MainWindow(QMainWindow):
             f"• রসিদ নম্বর: {r['receipt_no']}\n"
             f"• শিক্ষার্থীর নাম: {r['name']}\n"
             f"• ফি-এর ধরন: {fee_type}\n"
-            f"• জমাকৃত পরিমাণ: ৳ {money(r['amount'])}\n"
+            + (''.join(f"  - {item['fee_type']} ({item['fee_month'] or '—'}): ৳ {money(item['amount'])}\\n" for item in fee_items) if fee_items else '')
+            + f"• জমাকৃত পরিমাণ: ৳ {money(r['amount'])}\n"
             f"• জমার তারিখ: {r['payment_date']}\n\n"
             f"অনুগ্রহ করে ভবিষ্যৎ প্রয়োজনে রসিদ নম্বরটি সংরক্ষণ করুন। পেমেন্ট-সংক্রান্ত কোনো তথ্যের জন্য প্রতিষ্ঠানের সঙ্গে যোগাযোগ করতে পারেন।\n\n"
             f"আপনার সহযোগিতার জন্য ধন্যবাদ।\n\n"
@@ -1954,7 +1956,7 @@ class MainWindow(QMainWindow):
         bar.addStretch()
         bar.addWidget(pay)
         p.layout().addLayout(bar)
-        t = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী আইডি', 'শিক্ষার্থী', 'শ্রেণি', 'মাসিক বেতন', 'এই মাসে জমা', 'সম্ভাব্য বকেয়া'])
+        t = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী আইডি', 'শিক্ষার্থী', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'মাসিক বেতন', 'এই মাসে জমা', 'সম্ভাব্য বকেয়া'])
         t.setColumnHidden(0, True)
         p.layout().addWidget(t)
         summary = QLabel('')
@@ -1967,15 +1969,15 @@ class MainWindow(QMainWindow):
                 info(self, 'ভুল মাস', 'মাস YYYY-MM ফরম্যাটে লিখুন।')
                 return
             with connect() as c:
-                ss = c.execute('select * from students where active=1 and deleted_at is null and monthly_fee>0 order by name').fetchall()
+                ss = c.execute("select * from students where active=1 and deleted_at is null and monthly_fee>0 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE").fetchall()
                 data = []
                 for st in ss:
                     paid = c.execute(
-                        "select coalesce(sum(amount),0) from payments where student_id=? and deleted_at is null and fee_type='মাসিক বেতন' and (fee_month=? or (fee_month='' and substr(payment_date,1,7)=?))",
-                        (st['id'], m, m)
+                        "select coalesce(sum(a.amount),0) from payment_allocations a join payments p on p.id=a.payment_id where p.student_id=? and p.deleted_at is null and a.fee_month=?",
+                        (st['id'], m)
                     ).fetchone()[0]
                     due = max(0, float(st['monthly_fee']) - float(paid))
-                    data.append((st['id'], st['student_code'] or st['id'], st['name'], st['class_name'], money(st['monthly_fee']), money(paid), money(due), due))
+                    data.append((st['id'], st['student_code'] or st['id'], st['name'], st['class_name'], st['shift'], st['batch'], money(st['monthly_fee']), money(paid), money(due), due))
             t.setRowCount(len(data))
             total_due = 0
             owing = 0
@@ -1994,7 +1996,7 @@ class MainWindow(QMainWindow):
                 return
             row = rows[0].row()
             sid = int(t.item(row, 0).text())
-            due_text = t.item(row, 6).text().replace(',', '')
+            due_text = t.item(row, 8).text().replace(',', '')
             try:
                 due_amount = float(due_text)
             except ValueError:
