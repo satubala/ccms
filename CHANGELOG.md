@@ -1,14 +1,16 @@
 # Changelog
 
-## Unreleased — Class, shift, batch and itemized receipts
+## Unreleased — Class, shift, batch and itemized fee receipts
 
-- Add a separate student shift field while preserving existing student records and batch values through an SQLite migration.
-- Sort student, attendance, dues, payment selection and exports by class, shift, batch and roll number.
-- Collect multiple fee categories in a single payment and retain a separate breakdown for each category and month.
-- Print student/guardian and office copies together on one A4 page, including the amount in Bengali words; automatically save the PDF and include receipt PDFs in full backups.
-- Preserve legacy payment history and monthly-fee allocation behavior.
+- Add separate class, shift and batch fields for students, supporting multiple batches within a class while preserving existing student records and batch values through an SQLite migration.
+- Sort student-related lists and exports by class, shift, batch, numeric roll number and name.
+- Collect admission, monthly, arrears, exam and other fees together in one payment, retaining each category as a separate line item.
+- Allocate monthly-fee payments to specific months and preserve arrears/other-fee breakdowns and legacy payment records.
+- Update dashboard monthly dues to include itemized monthly allocations and legacy monthly payments without double-counting allocated payments.
+- Print student/guardian and office copies together on one A4 page, including itemized fees and the amount in Bengali words; automatically save receipt PDFs and include them in full backups.
+- Add a regression test for dashboard monthly dues with both itemized allocations and legacy monthly payments.
 
-> This work is under review in pull request #18. Complete automated and Windows GUI/printing tests before merging or publishing an installer.
+**Verification:** The automated test suite passed. Windows application and installer builds completed, the installer was verified and uploaded as the CCMS-Windows-Installer Actions artifact, and the cloud-backup archive test workflow passed for commit [4658b8f](https://github.com/satubala/ccms/commit/4658b8fb2cafc750b566419f16c71cedf8679154). GUI, printing and upgrade scenarios still need hands-on testing on target Windows systems.
 
 ## v5.1.7 — Improved receipt layout
 
