@@ -756,8 +756,8 @@ class PaymentDialog(QDialog):
     def __init__(self, parent, students, selected_student=None, month=None, preset_amount=None):
         super().__init__(parent)
         self.setWindowTitle('একাধিক খাতে ফি জমা নিন')
-        self.resize(720, 570)
-        self.setMinimumSize(620, 500)
+        self.resize(900, 650)
+        self.setMinimumSize(780, 600)
         root = QVBoxLayout(self)
         form = QFormLayout()
         self.student = QComboBox()
@@ -786,12 +786,19 @@ class PaymentDialog(QDialog):
         self.items_table = QTableWidget(len(self.FEE_CATEGORIES), 3)
         self.items_table.setHorizontalHeaderLabels(['ফি-এর খাত', 'মাস (প্রযোজ্য হলে)', 'পরিমাণ (৳)'])
         self.items_table.verticalHeader().setVisible(False)
+        self.items_table.verticalHeader().setDefaultSectionSize(56)
+        self.items_table.verticalHeader().setMinimumSectionSize(56)
         self.items_table.setAlternatingRowColors(True)
         self.items_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.items_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.items_table.setWordWrap(False)
+        self.items_table.horizontalHeader().setMinimumHeight(46)
         self.items_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.items_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.items_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.items_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Fixed)
+        self.items_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
+        self.items_table.setColumnWidth(1, 180)
+        self.items_table.setColumnWidth(2, 190)
+        self.items_table.setMinimumHeight(330)
         self.month_inputs = {}
         self.amount_inputs = {}
         default_month = month or date.today().strftime('%Y-%m')
@@ -799,14 +806,17 @@ class PaymentDialog(QDialog):
             self.items_table.setItem(row, 0, QTableWidgetItem(category))
             month_input = QLineEdit(default_month if category == 'মাসিক বেতন' else '')
             month_input.setPlaceholderText('YYYY-MM')
-            month_input.setMaximumWidth(125)
+            month_input.setFixedSize(160, 40)
             amount_input = QDoubleSpinBox()
             amount_input.setMaximum(10000000)
             amount_input.setDecimals(0)
             amount_input.setSuffix(' টাকা')
-            amount_input.setMinimumWidth(145)
+            amount_input.setMinimumWidth(165)
+            amount_input.setMaximumWidth(180)
+            amount_input.setFixedHeight(40)
             self.items_table.setCellWidget(row, 1, month_input)
             self.items_table.setCellWidget(row, 2, amount_input)
+            self.items_table.setRowHeight(row, 56)
             self.month_inputs[category] = month_input
             self.amount_inputs[category] = amount_input
         root.addWidget(self.items_table, 1)
@@ -1874,9 +1884,16 @@ class MainWindow(QMainWindow):
             )
 
         return (
-            '<html><head><meta charset="utf-8"><style>'
+            '<html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><style>'
             '@page{size:A4 portrait;margin:8mm;}'
-            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:8.5pt;margin:0;}'
+            'html,body{font-family:"Nirmala UI","Arial";color:#172033 !important;background-color:#ffffff !important;'
+            'color-scheme:light;font-size:8.5pt;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+            'body *{color-scheme:light;}'
+            'table,thead,tbody,tr,th,td,section,div,span{background-color:transparent;}'
+            '.meta{background-color:#f1f5f9 !important;color:#172033 !important;}'
+            '.fee th{background-color:#e8f3f2 !important;color:#14545a !important;}'
+            '.note{background-color:#f8fafc !important;color:#172033 !important;}'
+            '.copy{background-color:#ffffff !important;color:#172033 !important;}'
             '.copy{height:132mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
             'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
             '.brandrow{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f766e;padding-bottom:5px;}'
@@ -1922,9 +1939,12 @@ class MainWindow(QMainWindow):
         dlg = QPrintPreviewDialog(printer, self)
         dlg.setWindowTitle(title)
         dlg.resize(920, 700)
+        # Keep the preview paper and rendered receipt independent of the app theme.
+        dlg.setStyleSheet("QPrintPreviewDialog { background: #f0f0f0; color: #202020; }")
 
         def _paint(target_printer):
             doc = QTextDocument()
+            doc.setDefaultFont(QFont("Nirmala UI", 9))
             doc.setHtml(html_content)
             doc.print_(target_printer)
 
@@ -1953,6 +1973,7 @@ class MainWindow(QMainWindow):
             dlg.resize(720, 600)
             lay = QVBoxLayout(dlg)
             view = QTextBrowser()
+            view.setStyleSheet("QTextBrowser { background: #ffffff; color: #172033; selection-background-color: #cbd5e1; }")
             view.setHtml(self.receipt_html(r))
             lay.addWidget(view)
             try:

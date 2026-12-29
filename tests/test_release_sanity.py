@@ -32,6 +32,21 @@ class ReleaseSanityTests(unittest.TestCase):
         self.assertIn("SHA-256", self.source)
         self.assertIn("CCMS_Setup.exe", self.source)
 
+    def test_payment_dialog_table_rows_fit_input_widgets(self):
+        payment_dialog = self.source.split("class PaymentDialog", 1)[1].split(
+            "class StudentProfileDialog", 1
+        )[0]
+        self.assertIn("setDefaultSectionSize(56)", payment_dialog)
+        self.assertIn("setRowHeight(row, 56)", payment_dialog)
+        self.assertIn("month_input.setFixedSize(160, 40)", payment_dialog)
+        self.assertIn("amount_input.setFixedHeight(40)", payment_dialog)
+
+    def test_receipt_preview_forces_light_paper_in_dark_mode(self):
+        self.assertIn('name="color-scheme" content="light"', self.source)
+        self.assertIn("color-scheme:light", self.source)
+        self.assertIn("QPrintPreviewDialog { background: #f0f0f0", self.source)
+        self.assertIn("QTextBrowser { background: #ffffff", self.source)
+
     def test_windows_installer_uses_application_version(self):
         workflow = (ROOT / ".github" / "workflows" / "windows-release.yml").read_text(
             encoding="utf-8"
