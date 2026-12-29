@@ -2487,7 +2487,7 @@ class MainWindow(QMainWindow):
             return
         def version_tuple(value):
             try:
-                return tuple(int(part) for part in re.findall(r'\\d+', value)[:4])
+                return tuple(int(part) for part in re.findall(r'\d+', value)[:4])
             except Exception:
                 return (0,)
         if version_tuple(latest) <= version_tuple(APP_VERSION):
@@ -2495,9 +2495,9 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, 'আপডেট', f'আপনার CCMS সর্বশেষ ভার্সন ({APP_VERSION}) ব্যবহার করছে।')
             return
         details = (result.get('body') or '').strip()
-        message = f'নতুন CCMS ভার্সন পাওয়া গেছে: {latest}\\nবর্তমান ভার্সন: {APP_VERSION}\\n\\n{details[:2500]}\\n\\nআপডেট ডাউনলোড করবেন?'
+        message = f'নতুন CCMS ভার্সন পাওয়া গেছে: {latest}\nবর্তমান ভার্সন: {APP_VERSION}\n\n{details[:2500]}\n\nআপডেট ডাউনলোড করবেন?'
         if not result.get('url') or not result.get('digest'):
-            message += '\\n\\nনিরাপদ স্বয়ংক্রিয় ইনস্টলের জন্য Release asset-এর SHA-256 digest প্রকাশ করা নেই। GitHub Release পেজ খুলে ম্যানুয়ালি ডাউনলোড করুন।'
+            message += '\n\nনিরাপদ স্বয়ংক্রিয় ইনস্টলের জন্য Release asset-এর SHA-256 digest প্রকাশ করা নেই। GitHub Release পেজ খুলে ম্যানুয়ালি ডাউনলোড করুন।'
             answer = QMessageBox.question(self, 'নতুন আপডেট পাওয়া গেছে', message, QMessageBox.Yes | QMessageBox.No)
             if answer == QMessageBox.Yes:
                 QDesktopServices.openUrl(QUrl(result.get('html_url') or 'https://github.com/satubala/ccms/releases'))
