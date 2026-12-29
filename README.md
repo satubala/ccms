@@ -7,7 +7,7 @@
 
 | Detail | Information |
 | --- | --- |
-| Current release | [v5.1.8](https://github.com/satubala/ccms/releases/tag/v5.1.8) |
+| Current release | [v5.1.9](https://github.com/satubala/ccms/releases/tag/v5.1.9) |
 | Platform | Windows 10/11 (64-bit) |
 | Technology | Python 3.13, PySide6, SQLite |
 | Application type | Offline-first desktop software |
@@ -15,7 +15,7 @@
 
 ## Download and install
 
-The Windows installer is published through the [CCMS v5.1.8 release page](https://github.com/satubala/ccms/releases/tag/v5.1.8). Open the release and download `CCMS_Setup.exe` from **Assets** when the release workflow has finished uploading it. If the installer is not listed yet, check the [v5.1.8 release workflow](https://github.com/satubala/ccms/actions/runs/52478430428) for its current status. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
+The Windows installer is published through the [CCMS v5.1.9 release page](https://github.com/satubala/ccms/releases/tag/v5.1.9). Open the release and download `CCMS_Setup.exe` from **Assets** when the release workflow has finished uploading it. If the installer is not listed yet, check the [v5.1.9 release workflow](https://github.com/satubala/ccms/actions/runs/52478430428) for its current status. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
 
 You can also open the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml), select a successful run, and download the `CCMS-Windows-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`. The latest verified manual build is [run #52476745183](https://github.com/satubala/ccms/actions/runs/52476745183). Its artifact is retained for 14 days.
 
