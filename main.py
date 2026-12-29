@@ -224,7 +224,7 @@ def init_db():
         if 'shift' not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN shift TEXT DEFAULT ''")
         c.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at,description) VALUES(?,?,?)",
-                  ('5.1.8', datetime.now().isoformat(timespec='seconds'), 'Add separate student shift field; preserve existing class and batch data'))
+                  ('5.1.8', datetime.now().isoformat(timespec='seconds'), 'Add student shift, itemized fee records and two-copy receipts; preserve existing data'))
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
@@ -412,6 +412,33 @@ def verify_database_file(path):
 
 def money(v):
     return f'{float(v or 0):,.0f}'
+
+def amount_in_words_bengali(value):
+    ones = ['শূন্য', 'এক', 'দুই', 'তিন', 'চার', 'পাঁচ', 'ছয়', 'সাত', 'আট', 'নয়',
+            'দশ', 'এগারো', 'বারো', 'তেরো', 'চৌদ্দ', 'পনেরো', 'ষোলো', 'সতেরো', 'আঠারো', 'উনিশ']
+    tens = {2: 'বিশ', 3: 'ত্রিশ', 4: 'চল্লিশ', 5: 'পঞ্চাশ', 6: 'ষাট', 7: 'সত্তর', 8: 'আশি', 9: 'নব্বই'}
+
+    def under_hundred(n):
+        if n < 20:
+            return ones[n]
+        return tens[n // 10] + ((' ' + ones[n % 10]) if n % 10 else '')
+
+    def under_thousand(n):
+        if n < 100:
+            return under_hundred(n)
+        return ones[n // 100] + 'শ' + ((' ' + under_hundred(n % 100)) if n % 100 else '')
+
+    n = max(0, int(round(float(value or 0))))
+    if n == 0:
+        return 'শূন্য টাকা মাত্র'
+    parts = []
+    for divisor, label in ((10000000, 'কোটি'), (100000, 'লক্ষ'), (1000, 'হাজার')):
+        chunk, n = divmod(n, divisor)
+        if chunk:
+            parts.append(under_thousand(chunk) + ' ' + label)
+    if n:
+        parts.append(under_thousand(n))
+    return ' '.join(parts) + ' টাকা মাত্র'
 
 def resolve_photo(path):
     if not path:
@@ -1774,6 +1801,7 @@ class MainWindow(QMainWindow):
                 '<table class="fee"><thead><tr><th>ফি-এর খাত</th><th>মাস</th><th class="amount">পরিমাণ</th></tr></thead>'
                 f'<tbody>{item_rows}</tbody></table>'
                 f'<div class="total">সর্বমোট: ৳ {money(total)}</div>'
+                + f'<div class="words">কথায়: {amount_in_words_bengali(total)}</div>'
                 + (f'<div class="note">নোট: {note}</div>' if note else '')
                 + '<div class="signrow"><span>শিক্ষার্থী / অভিভাবকের স্বাক্ষর</span>'
                 + f'<span>{head_line}গ্রহণকারীর স্বাক্ষর</span></div>'
@@ -1797,6 +1825,7 @@ class MainWindow(QMainWindow):
             '.fee th{background:#e8f3f2;color:#14545a;}'
             '.amount{text-align:right!important;white-space:nowrap;}'
             '.total{text-align:right;font-size:12pt;font-weight:800;color:#0f625d;margin-top:7px;}'
+            '.words{text-align:right;font-size:8pt;color:#334155;margin-top:2px;}'
             '.note{font-size:8pt;margin-top:5px;padding:5px;background:#f8fafc;}'
             '.signrow{display:flex;justify-content:space-between;margin-top:20px;padding-top:7px;}'
             '.signrow span{width:42%;text-align:center;border-top:1px solid #64748b;padding-top:4px;}'
