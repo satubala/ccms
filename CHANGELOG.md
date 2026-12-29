@@ -5,7 +5,7 @@
 - Add a separate student shift field while preserving existing student records and batch values through an SQLite migration.
 - Sort student, attendance, dues, payment selection and exports by class, shift, batch and roll number.
 - Collect multiple fee categories in a single payment and retain a separate breakdown for each category and month.
-- Print student/guardian and office copies together on one A4 page, including the amount in Bengali words.
+- Print student/guardian and office copies together on one A4 page, including the amount in Bengali words; automatically save the PDF and include receipt PDFs in full backups.
 - Preserve legacy payment history and monthly-fee allocation behavior.
 
 > This work is under review in pull request #18. Complete automated and Windows GUI/printing tests before merging or publishing an installer.
