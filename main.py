@@ -1513,7 +1513,7 @@ class MainWindow(QMainWindow):
         self.page_head(p, 'শিক্ষার্থী ব্যবস্থাপনা', 'শিক্ষার্থীর তথ্য যোগ, খোঁজ, সম্পাদনা ও সংরক্ষণ')
         bar = QHBoxLayout()
         self.student_search = QLineEdit()
-        self.student_search.setPlaceholderText('নাম, আইডি, শ্রেণি বা মোবাইল দিয়ে খুঁজুন...')
+        self.student_search.setPlaceholderText('নাম, আইডি, শ্রেণি, শিফট, ব্যাচ, রোল বা মোবাইল দিয়ে খুঁজুন...')
         self.student_search.textChanged.connect(self.schedule_student_search)
         bar.addWidget(self.student_search, 1)
         for txt, fn, primary in [
