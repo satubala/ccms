@@ -17,7 +17,7 @@
 
 Windows Installer এখন [CCMS v5.1.7 Release](https://github.com/satubala/ccms/releases/tag/v5.1.7) পেজে পাওয়া যাচ্ছে। Release-এর Assets অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
 
-বিকল্পভাবে [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml) খুলে সর্বশেষ successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-x64-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান।
+বিকল্পভাবে [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml) খুলে successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। সর্বশেষ যাচাইকৃত manual run: [run #52476745183](https://github.com/satubala/ccms/actions/runs/52476745183)। Artifact ১৪ দিন সংরক্ষিত থাকে।
 
 > শুধু এই repository-এর official GitHub Releases বা Actions artifacts থেকে installer ডাউনলোড করুন। Update করার আগে অ্যাপের ভেতর থেকে সম্পূর্ণ backup নিন। Upgrade-এর সময় application-data folder মুছবেন না।
 
@@ -40,10 +40,12 @@ Windows Installer এখন [CCMS v5.1.7 Release](https://github.com/satubala/cc
 ## প্রধান ফিচার
 
 - শিক্ষার্থী ও শিক্ষার্থীর ছবি ব্যবস্থাপনা; শ্রেণি, শিফট ও ব্যাচ আলাদা তথ্য হিসেবে সংরক্ষণ
-- একই শ্রেণির একাধিক ব্যাচ এবং শ্রেণি → শিফট → ব্যাচ → রোল অনুযায়ী শিক্ষার্থী তালিকা সাজানো
+- একই শ্রেণির একাধিক ব্যাচ এবং শ্রেণি → শিফট → ব্যাচ → সংখ্যাগত রোল → নাম অনুযায়ী শিক্ষার্থী তালিকা সাজানো
 - উপস্থিতি ব্যবস্থাপনা
 - একবারে একাধিক খাতে ফি সংগ্রহ; ভর্তি ফি, মাসিক বেতন, বকেয়া, পরীক্ষার ফি ও অন্যান্য ফি আলাদা বিবরণসহ সংরক্ষণ
-- পেমেন্ট ইতিহাস, বকেয়া হিসাব এবং এক A4 পাতায় শিক্ষার্থী/অভিভাবক ও অফিসের জন্য দুই কপি রসিদ; কথায় টাকার পরিমাণসহ, PDF স্বয়ংক্রিয়ভাবে সংরক্ষণ
+- মাসিক ফি নির্দিষ্ট মাসে বরাদ্দ; বকেয়া ও অন্যান্য খাতের আলাদা হিসাব এবং পুরোনো payment history অক্ষুণ্ণ রাখা
+- Itemized monthly allocation এবং আগের পদ্ধতির monthly payment—দুই ধরনের তথ্য ধরে dashboard-এর মাসিক বকেয়া হিসাব
+- পেমেন্ট ইতিহাস, বকেয়া হিসাব এবং এক A4 পাতায় শিক্ষার্থী/অভিভাবক ও অফিসের জন্য দুই কপি বিস্তারিত রসিদ; কথায় টাকার পরিমাণসহ, PDF স্বয়ংক্রিয়ভাবে সংরক্ষণ
 - আধুনিক print-friendly রসিদ, হালকা centered **PAID** watermark, পাশাপাশি লোগো ও প্রতিষ্ঠানের নাম এবং সাজানো প্রতিষ্ঠানের তথ্য-টেবিল
 - রসিদে ঐচ্ছিক কোচিং পরিচিতি: লোগো, প্রতিষ্ঠানের নাম, প্রতিষ্ঠার বছর, ঠিকানা, যোগাযোগের ফোন এবং প্রধানের নাম; কোনো তথ্য সেট না থাকলে সেটি রসিদে দেখানো হয় না
 - Dashboard, লেনদেন এবং Recycle Bin
@@ -134,7 +136,7 @@ Database-এ ব্যক্তিগত তথ্য, শিক্ষার্�
 
 ## পরীক্ষার অবস্থা
 
-GitHub Actions Windows Installer তৈরি করে এবং automated release-preparation ও database sanity test চালায়। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি।
+GitHub Actions-এ commit 4658b8fb2cafc750b566419f16c71cedf8679154-এর জন্য automated test suite, Windows application build, installer build ও installer verification সফল হয়েছে এবং CCMS-Windows-Installer artifact upload হয়েছে। একই commit-এর cloud-backup archive test workflow-ও সফল। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি। Manual installer workflow tag দিয়ে চালানো না হলে GitHub Release প্রকাশ করে না।
 
 Target Windows computer-এ বিশেষভাবে পরীক্ষা করুন:
 
