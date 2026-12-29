@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CCMS Ultimate 5.1.5 — next-generation management and diagnostics release."""
+"""CCMS Ultimate 5.1.8 — class, shift, batch and itemized fee receipts."""
 import os, sys, sqlite3, shutil, urllib.parse, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -1061,7 +1061,7 @@ class AdminAuthDialog(QDialog):
         try:
             email = cloud_backup.connect_google_drive()
             archive_path = cloud_backup.download_latest_backup()
-            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file, RECEIPT_DIR)
             init_db()
             info(self, 'Restore সম্পন্ন', f'{email} account থেকে CCMS data Restore হয়েছে। অ্যাপ আবার চালু করে Google Admin Account দিয়ে Sign in করুন।')
             self.reject()
@@ -1076,7 +1076,7 @@ class CloudBackupWorker(QThread):
 
     def run(self):
         try:
-            result = cloud_backup.upload_latest_backup(DB_PATH, PHOTO_DIR)
+            result = cloud_backup.upload_latest_backup(DB_PATH, PHOTO_DIR, RECEIPT_DIR)
             self.completed.emit(True, result.get('modifiedTime', 'Backup uploaded'))
         except Exception as exc:
             self.completed.emit(False, str(exc))
@@ -2618,7 +2618,7 @@ class MainWindow(QMainWindow):
             if not cloud_backup.has_saved_credentials():
                 cloud_backup.connect_google_drive()
             archive_path = cloud_backup.download_latest_backup()
-            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file, RECEIPT_DIR)
             init_db()
             self.set_theme(load_theme_mode(), persist=False)
             self.dashboard()
