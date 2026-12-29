@@ -18,10 +18,10 @@ class ReleaseSanityTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source)
 
-    def test_version_is_518(self):
+    def test_version_is_519(self):
         match = re.search(r"^APP_VERSION\s*=\s*['\"]([^'\"]+)", self.source, re.M)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "5.1.8")
+        self.assertEqual(match.group(1), "5.1.9")
 
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
