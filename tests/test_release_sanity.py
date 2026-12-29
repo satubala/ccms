@@ -26,6 +26,22 @@ class ReleaseSanityTests(unittest.TestCase):
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
 
+    def test_payment_dialog_table_rows_fit_input_widgets(self):
+        payment_dialog = self.source.split("class PaymentDialog", 1)[1].split(
+            "class StudentProfileDialog", 1
+        )[0]
+        self.assertIn("setDefaultSectionSize(56)", payment_dialog)
+        self.assertIn("setRowHeight(row, 56)", payment_dialog)
+        self.assertIn("month_input.setFixedSize(160, 40)", payment_dialog)
+        self.assertIn("amount_input.setFixedHeight(40)", payment_dialog)
+
+    def test_windows_installer_uses_application_version(self):
+        workflow = (ROOT / ".github" / "workflows" / "windows-release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"/DMyAppVersion=$appVersion"', workflow)
+        self.assertIn('Pattern "^APP_VERSION', workflow)
+
     def test_student_shift_and_payment_items_schema(self):
         self.assertIn("shift TEXT DEFAULT ''", self.source)
         self.assertIn("CREATE TABLE IF NOT EXISTS payment_items", self.source)
