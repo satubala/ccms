@@ -7,7 +7,7 @@
 
 | বিষয় | তথ্য |
 | --- | --- |
-| বর্তমান সংস্করণ | [v5.1.8](https://github.com/satubala/ccms/releases/tag/v5.1.8) |
+| বর্তমান সংস্করণ | [v5.1.9](https://github.com/satubala/ccms/releases/tag/v5.1.9) |
 | প্ল্যাটফর্ম | Windows 10/11 (64-bit) |
 | প্রযুক্তি | Python 3.13, PySide6, SQLite |
 | ধরন | Offline-first Desktop Application |
@@ -15,7 +15,7 @@
 
 ## ডাউনলোড ও ইনস্টল
 
-Windows Installer-এর জন্য [CCMS v5.1.8 Release](https://github.com/satubala/ccms/releases/tag/v5.1.8) পেজ খুলুন। Release workflow সম্পন্ন হয়ে installer আপলোড হলে **Assets** অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। Installer এখনো তালিকায় না এলে [v5.1.8 release workflow](https://github.com/satubala/ccms/actions/runs/52478430428)-এ বর্তমান অবস্থা দেখুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
+Windows Installer-এর জন্য [CCMS v5.1.9 Release](https://github.com/satubala/ccms/releases/tag/v5.1.8) পেজ খুলুন। Release workflow সম্পন্ন হয়ে installer আপলোড হলে **Assets** অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। Installer এখনো তালিকায় না এলে [v5.1.9 release workflow](https://github.com/satubala/ccms/actions/runs/52491714337)-এ বর্তমান অবস্থা দেখুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
 
 বিকল্পভাবে [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml) খুলে successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। সর্বশেষ যাচাইকৃত manual build: [run #52476745183](https://github.com/satubala/ccms/actions/runs/52476745183)। Artifact ১৪ দিন সংরক্ষিত থাকে।
 
@@ -56,6 +56,7 @@ Windows Installer-এর জন্য [CCMS v5.1.8 Release](https://github.com/s
 - যাচাইকৃত Google OpenID Connect-ভিত্তিক Admin Sign-In
 - Windows DPAPI-সুরক্ষিত persistent local Admin session
 - Light, Dark ও System theme
+- Settings থেকে GitHub-এর সর্বশেষ release check, optional startup check, official installer download ও SHA-256 verification
 - Rotating diagnostic log এবং schema migration ledger
 - Read-only System Health panel: database integrity, foreign-key check, migration history, disk space, সর্বশেষ backup time এবং record count
 
@@ -136,7 +137,7 @@ Database-এ ব্যক্তিগত তথ্য, শিক্ষার্�
 
 ## পরীক্ষার অবস্থা
 
-GitHub Actions-এ commit 4658b8fb2cafc750b566419f16c71cedf8679154-এর জন্য automated test suite, Windows application build, installer build ও installer verification সফল হয়েছে এবং CCMS-Windows-Installer artifact upload হয়েছে। একই commit-এর cloud-backup archive test workflow-ও সফল। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি। Manual installer workflow tag দিয়ে চালানো না হলে GitHub Release প্রকাশ করে না।
+v5.1.9-এর updater pull request-এর জন্য automated tests এবং Windows application/installer build সফল হয়েছে। v5.1.9 tag-এর release workflow বর্তমানে [run #119](https://github.com/satubala/ccms/actions/runs/52491714337)-এ চলছে; workflow শেষ না হওয়া পর্যন্ত Release-এর Assets অংশে installer নাও দেখা যেতে পারে। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি।
 
 Target Windows computer-এ বিশেষভাবে পরীক্ষা করুন:
 
