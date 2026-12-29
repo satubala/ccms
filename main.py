@@ -1436,7 +1436,7 @@ class MainWindow(QMainWindow):
             monthly = [(label, trend_map.get(key, 0)) for key, label in month_keys]
             due_rows = c.execute(
                 "select s.id,s.monthly_fee,coalesce((select sum(a.amount) from payment_allocations a join payments p on p.id=a.payment_id where p.student_id=s.id and p.deleted_at is null and a.fee_month=?),0) + coalesce((select sum(p.amount) from payments p where p.student_id=s.id and p.deleted_at is null and p.fee_type='মাসিক বেতন' and (p.fee_month=? or (p.fee_month='' and substr(p.payment_date,1,7)=?)) and not exists (select 1 from payment_allocations a where a.payment_id=p.id)),0) paid "
-                "from students s where s.active=1 and s.deleted_at is null and s.monthly_fee>0", (month_key, month_key)
+                "from students s where s.active=1 and s.deleted_at is null and s.monthly_fee>0", (month_key, month_key, month_key)
             ).fetchall()
             due_total = sum(max(0, float(r['monthly_fee'] or 0) - float(r['paid'] or 0)) for r in due_rows)
         cards = QGridLayout()
