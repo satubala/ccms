@@ -2722,7 +2722,7 @@ class MainWindow(QMainWindow):
             return
         try:
             with connect() as c:
-                students = c.execute('select student_code,name,class_name,shift,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE').fetchall()
+                students = c.execute("select student_code,name,class_name,shift,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll,'')) AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE").fetchall()
                 payments = c.execute('select p.receipt_no,s.name,p.fee_type,p.fee_month,p.amount,p.payment_date,p.method,p.note from payments p join students s on s.id=p.student_id where p.deleted_at is null order by p.id desc').fetchall()
             if kind == 'csv':
                 with open(path, 'w', newline='', encoding='utf-8-sig') as f:
