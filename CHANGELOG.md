@@ -1,5 +1,14 @@
 # Changelog
 
+## v5.1.9 — GitHub release updater (2026-12-29)
+
+- Add a Software Update section in Settings with an optional automatic startup check and a manual update check.
+- Check the latest published version from the official GitHub Releases API without blocking normal app use.
+- Download the official Windows installer only from the CCMS GitHub Releases page, verify its SHA-256 digest, and ask for confirmation before launching the installer.
+- Pass the application version from `main.py` into Inno Setup so the installer version matches the application.
+
+**Verification:** The Windows application and installer build completed successfully in GitHub Actions for the updater pull request; the generated installer artifact was uploaded for testing.
+
 ## v5.1.8 — Class, shift, batch and itemized fee receipts (2026-12-29)
 
 - Add separate class, shift and batch fields for students, supporting multiple batches within a class while preserving existing student records and batch values through an SQLite migration.
