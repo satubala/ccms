@@ -1812,9 +1812,16 @@ class MainWindow(QMainWindow):
             )
 
         return (
-            '<html><head><meta charset="utf-8"><style>'
+            '<html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><style>'
             '@page{size:A4 portrait;margin:8mm;}'
-            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:8.5pt;margin:0;}'
+            'html,body{font-family:"Nirmala UI","Arial";color:#172033 !important;background-color:#ffffff !important;'
+            'color-scheme:light;font-size:8.5pt;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+            'body *{color-scheme:light;}'
+            'table,thead,tbody,tr,th,td,section,div,span{background-color:transparent;}'
+            '.meta{background-color:#f1f5f9 !important;color:#172033 !important;}'
+            '.fee th{background-color:#e8f3f2 !important;color:#14545a !important;}'
+            '.note{background-color:#f8fafc !important;color:#172033 !important;}'
+            '.copy{background-color:#ffffff !important;color:#172033 !important;}'
             '.copy{height:132mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
             'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
             '.brandrow{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f766e;padding-bottom:5px;}'
@@ -1860,9 +1867,12 @@ class MainWindow(QMainWindow):
         dlg = QPrintPreviewDialog(printer, self)
         dlg.setWindowTitle(title)
         dlg.resize(920, 700)
+        # Keep the preview paper and rendered receipt independent of the app theme.
+        dlg.setStyleSheet("QPrintPreviewDialog { background: #f0f0f0; color: #202020; }")
 
         def _paint(target_printer):
             doc = QTextDocument()
+            doc.setDefaultFont(QFont("Nirmala UI", 9))
             doc.setHtml(html_content)
             doc.print_(target_printer)
 
@@ -1891,6 +1901,7 @@ class MainWindow(QMainWindow):
             dlg.resize(720, 600)
             lay = QVBoxLayout(dlg)
             view = QTextBrowser()
+            view.setStyleSheet("QTextBrowser { background: #ffffff; color: #172033; selection-background-color: #cbd5e1; }")
             view.setHtml(self.receipt_html(r))
             lay.addWidget(view)
             try:
