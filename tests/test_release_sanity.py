@@ -222,6 +222,51 @@ class CoreWorkflowDatabaseTests(unittest.TestCase):
             ("পরীক্ষার ফি", "", 600.0),
         ])
 
+    def test_dashboard_monthly_dues_include_itemized_allocations_and_legacy_payments(self):
+        student_id = self.add_sample_student()
+
+        # New itemized payment: monthly fee is represented by payment_allocations.
+        payment = self.connection.execute(
+            """INSERT INTO payments
+               (receipt_no, student_id, fee_type, fee_month, amount, payment_date)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            ("TEST-ALLOCATED-001", student_id, "একাধিক ফি", "", 1500, "2026-01-05")
+        )
+        self.connection.execute(
+            """INSERT INTO payment_items(payment_id, fee_type, fee_month, amount)
+               VALUES (?, ?, ?, ?)""",
+            (payment.lastrowid, "মাসিক বেতন", "2026-01", 900)
+        )
+        self.connection.execute(
+            """INSERT INTO payment_allocations(payment_id, fee_month, amount)
+               VALUES (?, ?, ?)""",
+            (payment.lastrowid, "2026-01", 900)
+        )
+
+        # Legacy monthly payment without allocations must still be counted.
+        self.connection.execute(
+            """INSERT INTO payments
+               (receipt_no, student_id, fee_type, fee_month, amount, payment_date)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            ("TEST-LEGACY-001", student_id, "মাসিক বেতন", "2026-01", 100, "2026-01-06")
+        )
+
+        query = (
+            "select s.id,s.monthly_fee,"
+            "coalesce((select sum(a.amount) from payment_allocations a "
+            "join payments p on p.id=a.payment_id where p.student_id=s.id "
+            "and p.deleted_at is null and a.fee_month=?),0) + "
+            "coalesce((select sum(p.amount) from payments p where p.student_id=s.id "
+            "and p.deleted_at is null and p.fee_type='মাসিক বেতন' "
+            "and (p.fee_month=? or (p.fee_month='' and substr(p.payment_date,1,7)=?)) "
+            "and not exists (select 1 from payment_allocations a "
+            "where a.payment_id=p.id)),0) paid "
+            "from students s where s.active=1 and s.deleted_at is null and s.monthly_fee>0"
+        )
+        row = self.connection.execute(query, ("2026-01",) * 3).fetchone()
+        self.assertEqual(row, (student_id, 1200.0, 1000.0))
+        self.assertEqual(max(0, row[1] - row[2]), 200.0)
+
     def test_payment_for_unknown_student_is_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.connection.execute(
