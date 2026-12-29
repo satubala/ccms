@@ -17,13 +17,16 @@ def verify_database_file(path):
 
 
 class CloudBackupArchiveTests(unittest.TestCase):
-    def test_archive_restores_database_and_student_photos(self):
+    def test_archive_restores_database_student_photos_and_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source_db = root / "source.db"
             source_photos = root / "source_photos"
             source_photos.mkdir()
             (source_photos / "student_1.jpg").write_bytes(b"synthetic-photo")
+            source_receipts = root / "source_receipts"
+            source_receipts.mkdir()
+            (source_receipts / "receipt_1.pdf").write_bytes(b"synthetic-pdf")
             connection = sqlite3.connect(source_db)
             connection.execute("CREATE TABLE students(id INTEGER PRIMARY KEY, name TEXT)")
             connection.execute("INSERT INTO students(name) VALUES('Synthetic Student')")
@@ -31,7 +34,7 @@ class CloudBackupArchiveTests(unittest.TestCase):
             connection.close()
 
             archive = root / "backup.zip"
-            cloud_backup._make_archive(source_db, source_photos, archive)
+            cloud_backup._make_archive(source_db, source_photos, archive, source_receipts)
 
             target_db = root / "target.db"
             connection = sqlite3.connect(target_db)
@@ -42,9 +45,12 @@ class CloudBackupArchiveTests(unittest.TestCase):
             target_photos = root / "target_photos"
             target_photos.mkdir()
             (target_photos / "old.jpg").write_bytes(b"old-photo")
+            target_receipts = root / "target_receipts"
+            target_receipts.mkdir()
+            (target_receipts / "old.pdf").write_bytes(b"old-pdf")
 
             cloud_backup.restore_backup_archive(
-                archive, target_db, target_photos, verify_database_file
+                archive, target_db, target_photos, verify_database_file, target_receipts
             )
 
             connection = sqlite3.connect(target_db)
@@ -53,6 +59,8 @@ class CloudBackupArchiveTests(unittest.TestCase):
             self.assertEqual(names, ["Synthetic Student"])
             self.assertEqual((target_photos / "student_1.jpg").read_bytes(), b"synthetic-photo")
             self.assertFalse((target_photos / "old.jpg").exists())
+            self.assertEqual((target_receipts / "receipt_1.pdf").read_bytes(), b"synthetic-pdf")
+            self.assertFalse((target_receipts / "old.pdf").exists())
             self.assertEqual(verify_database_file(target_db), "ok")
 
     def test_restore_rejects_path_traversal(self):
@@ -92,7 +100,7 @@ class CloudBackupArchiveTests(unittest.TestCase):
                 def __init__(self, stream, **kwargs):
                     captured["stream"] = stream
 
-            def make_archive(db, photos, archive_path):
+            def make_archive(db, photos, archive_path, receipts=None):
                 captured["archive_path"] = archive_path
                 archive_path.write_bytes(b"synthetic-zip-content")
 
