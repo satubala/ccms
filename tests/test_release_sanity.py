@@ -18,13 +18,22 @@ class ReleaseSanityTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source)
 
-    def test_version_is_516(self):
+    def test_version_is_518(self):
         match = re.search(r"^APP_VERSION\s*=\s*['\"]([^'\"]+)", self.source, re.M)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "5.1.6")
+        self.assertEqual(match.group(1), "5.1.8")
 
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
+
+    def test_student_shift_and_payment_items_schema(self):
+        self.assertIn("shift TEXT DEFAULT ''", self.source)
+        self.assertIn("CREATE TABLE IF NOT EXISTS payment_items", self.source)
+        self.assertIn("def amount_in_words_bengali", self.source)
+
+    def test_amount_in_words_bengali(self):
+        self.assertEqual(main.amount_in_words_bengali(0), "শূন্য টাকা মাত্র")
+        self.assertEqual(main.amount_in_words_bengali(1250), "এক হাজার দুইশ পঞ্চাশ টাকা মাত্র")
 
     def test_receipt_branding_and_optional_center_identity_fields(self):
         self.assertIn("PAID", self.source)
@@ -51,7 +60,7 @@ class ReleaseSanityTests(unittest.TestCase):
                 )
             }
             self.assertTrue({"students", "payments", "attendance",
-                             "payment_allocations", "settings",
+                             "payment_allocations", "payment_items", "settings",
                              "schema_migrations", "audit_events"}.issubset(tables))
         finally:
             connection.close()
