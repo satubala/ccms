@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """CCMS Ultimate 5.2.0 — GitHub release updater and itemized fee receipts."""
-import os, sys, sqlite3, shutil, urllib.parse, urllib.request, subprocess, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
+import os, sys, sqlite3, shutil, urllib.parse, urllib.request, urllib.error, subprocess, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging, xml.etree.ElementTree as ET
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from datetime import date, datetime
@@ -655,7 +655,7 @@ class StudentDialog(QDialog):
             ('শিফট', self.shift),
             ('ব্যাচ', self.batch),
             ('রোল', self.roll),
-            ('অভিভাবকের নাম (পুরোনো তথ্য)', self.guardian),
+            ('অভিভাবকের নাম', self.guardian),
             ('বাবার নাম', self.father_name),
             ('মায়ের নাম', self.mother_name),
             ('মোবাইল', self.phone),
@@ -764,7 +764,7 @@ class PaymentDialog(QDialog):
         self.student.setEditable(True)
         self.student.setInsertPolicy(QComboBox.NoInsert)
         self.student.setMaxVisibleItems(12)
-        self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
+        # Start with an empty selector; do not show a redundant prompt item.
         for st in students:
             display = (
                 f"{st['name']} | শ্রেণি: {st['class_name'] or '—'} | শিফট: {st['shift'] or '—'} | "
@@ -778,7 +778,9 @@ class PaymentDialog(QDialog):
         completer.setFilterMode(Qt.MatchContains)
         completer.setCompletionMode(QCompleter.PopupCompletion)
         self.student.setCompleter(completer)
-        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, শিফট, ব্যাচ, রোল বা মোবাইল দিয়ে খুঁজুন')
+        self.student.setCurrentIndex(-1)
+        self.student.lineEdit().clear()
+        self.student.lineEdit().setPlaceholderText('')
         form.addRow('শিক্ষার্থী', self.student)
         root.addLayout(form)
 
@@ -995,7 +997,6 @@ class AdminAuthDialog(QDialog):
                 if c.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone():
                     return True
         return False
-
     def _verify_legacy_admin_once(self, settings):
         if not settings.get('admin_password_hash'):
             return not self._has_business_data()
@@ -1103,27 +1104,120 @@ class GitHubReleaseWorker(QThread):
         self.download_url = download_url
         self.expected_digest = expected_digest
 
+    def _save_release_cache(self, cache_path, result):
+        """Persist release metadata atomically; cache failures must not block updates."""
+        temporary_cache = cache_path.with_suffix('.tmp')
+        try:
+            temporary_cache.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+            os.replace(temporary_cache, cache_path)
+        except OSError:
+            try:
+                temporary_cache.unlink(missing_ok=True)
+            except OSError:
+                pass
+            logger.warning('Could not save GitHub release cache', exc_info=True)
+
+    def _read_release_cache(self, cache_path):
+        try:
+            cached = json.loads(cache_path.read_text(encoding='utf-8'))
+            if cached.get('mode') == 'check' and cached.get('tag'):
+                cached['cached'] = True
+                return cached
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+        return None
+
+    def _fetch_atom_release(self):
+        """Read GitHub's public Releases Atom feed without consuming REST API quota."""
+        request = urllib.request.Request(
+            'https://github.com/satubala/ccms/releases.atom',
+            headers={'User-Agent': 'CCMS-Updater', 'Accept': 'application/atom+xml'},
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = response.read(2 * 1024 * 1024 + 1)
+        if len(payload) > 2 * 1024 * 1024:
+            raise ValueError('GitHub Release feed অস্বাভাবিক বড়; নিরাপত্তার জন্য পরীক্ষা বন্ধ করা হয়েছে।')
+        root = ET.fromstring(payload)
+        ns = {'atom': 'http://www.w3.org/2005/Atom'}
+        entry = root.find('atom:entry', ns)
+        if entry is None:
+            raise ValueError('GitHub Release feed-এ কোনো প্রকাশিত Release পাওয়া যায়নি।')
+        title = (entry.findtext('atom:title', default='', namespaces=ns) or '').strip()
+        entry_id = (entry.findtext('atom:id', default='', namespaces=ns) or '').strip()
+        link = entry.find('atom:link[@rel="alternate"]', ns)
+        html_url = link.get('href', '') if link is not None else ''
+        if not html_url.startswith('https://github.com/satubala/ccms/releases/tag/'):
+            html_url = 'https://github.com/satubala/ccms/releases'
+        candidates = [title, entry_id.rsplit('/', 1)[-1]]
+        tag = ''
+        for candidate in candidates:
+            match = re.search(r'v?(\d+(?:\.\d+){1,3})', candidate)
+            if match:
+                tag = match.group(1)
+                break
+        if not tag:
+            raise ValueError('GitHub Release feed থেকে ভার্সন নম্বর শনাক্ত করা যায়নি।')
+        return {
+            'mode': 'check', 'tag': tag, 'name': title or f'CCMS {tag}',
+            'body': '', 'url': '', 'digest': '', 'html_url': html_url,
+            'cached': False, 'source': 'atom',
+        }
+
     def run(self):
+        cache_path = APP_DIR / 'latest_release_cache.json'
         try:
             if self.mode == 'check':
+                retry_state_path = APP_DIR / 'github_api_retry.json'
+                # After a quota response, avoid hammering the REST endpoint on every
+                # application start. Use the public Atom feed during the cooldown.
+                try:
+                    retry_state = json.loads(retry_state_path.read_text(encoding='utf-8'))
+                    retry_after = float(retry_state.get('retry_after', 0))
+                except (OSError, ValueError, TypeError, AttributeError):
+                    retry_after = 0
+                if datetime.now().timestamp() < retry_after:
+                    try:
+                        result = self._fetch_atom_release()
+                        self._save_release_cache(cache_path, result)
+                        self.finished_data.emit(result)
+                        return
+                    except Exception as feed_exc:
+                        logger.warning('GitHub Atom feed unavailable during API cooldown: %s', feed_exc)
+                        cached = self._read_release_cache(cache_path)
+                        if cached:
+                            self.finished_data.emit(cached)
+                        else:
+                            self.failed.emit(
+                                'GitHub API সাময়িকভাবে বিরতিতে আছে। বিকল্প Release feed পাওয়া যায়নি। '
+                                'কিছুক্ষণ পর আবার চেষ্টা করুন।'
+                            )
+                        return
                 request = urllib.request.Request(
                     'https://api.github.com/repos/satubala/ccms/releases/latest',
-                    headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'CCMS-Updater'}
+                    headers={
+                        'Accept': 'application/vnd.github+json',
+                        'User-Agent': 'CCMS-Updater',
+                        'X-GitHub-Api-Version': '2022-11-28',
+                    }
                 )
                 with urllib.request.urlopen(request, timeout=15) as response:
                     release = json.loads(response.read().decode('utf-8'))
                 assets = release.get('assets') or []
                 installer = next((a for a in assets if a.get('name') == 'CCMS_Setup.exe'), None)
-                self.finished_data.emit({
+                result = {
                     'mode': 'check',
                     'tag': str(release.get('tag_name') or '').lstrip('v'),
                     'name': release.get('name') or release.get('tag_name') or 'CCMS Release',
                     'body': release.get('body') or '',
                     'url': installer.get('browser_download_url') if installer else '',
                     'digest': installer.get('digest') if installer else '',
-                    'html_url': release.get('html_url') or 'https://github.com/satubala/ccms/releases'
-                })
+                    'html_url': release.get('html_url') or 'https://github.com/satubala/ccms/releases',
+                    'cached': False,
+                }
+                self._save_release_cache(cache_path, result)
+                self.finished_data.emit(result)
                 return
+
             if self.mode == 'download':
                 if not self.download_url.startswith('https://github.com/satubala/ccms/releases/download/'):
                     raise ValueError('অনুমোদিত GitHub Release URL নয়।')
@@ -1148,7 +1242,48 @@ class GitHubReleaseWorker(QThread):
                         pass
                     raise ValueError('GitHub Release asset-এর SHA-256 digest পাওয়া যায়নি বা মেলেনি। নিরাপত্তার জন্য ইনস্টলার চালানো হয়নি।')
                 self.finished_data.emit({'mode': 'download', 'path': str(target)})
+        except urllib.error.HTTPError as exc:
+            if self.mode == 'check' and exc.code in (403, 429):
+                # The REST API's anonymous quota can be exhausted. Back off for an
+                # hour and use GitHub's public Atom feed during that period.
+                try:
+                    retry_state_path = APP_DIR / 'github_api_retry.json'
+                    retry_state_path.write_text(
+                        json.dumps({'retry_after': datetime.now().timestamp() + 3600}),
+                        encoding='utf-8',
+                    )
+                except OSError:
+                    logger.warning('Could not save GitHub API retry state', exc_info=True)
+                try:
+                    result = self._fetch_atom_release()
+                    self._save_release_cache(cache_path, result)
+                    self.finished_data.emit(result)
+                    return
+                except Exception as feed_exc:
+                    logger.warning('GitHub Atom fallback failed: %s', feed_exc)
+                cached = self._read_release_cache(cache_path)
+                if cached:
+                    self.finished_data.emit(cached)
+                    return
+                reset = exc.headers.get('X-RateLimit-Reset', '') if exc.headers else ''
+                reset_message = ''
+                if str(reset).isdigit():
+                    reset_time = datetime.fromtimestamp(int(reset)).strftime('%Y-%m-%d %H:%M:%S')
+                    reset_message = '\nআবার চেষ্টা করা যাবে: ' + reset_time
+                self.failed.emit(
+                    'GitHub API-এর অনুরোধসীমা শেষ হয়েছে এবং বিকল্প Release feed-ও পাওয়া যায়নি।\n'
+                    'ইন্টারনেট সংযোগ বা GitHub-এর অবস্থা পরীক্ষা করে পরে আবার চেষ্টা করুন।'
+                    + reset_message
+                )
+                return
+            self.failed.emit(f'GitHub HTTP Error {exc.code}: {exc.reason}')
         except Exception as exc:
+            if self.mode == 'check':
+                cached = self._read_release_cache(cache_path)
+                if cached:
+                    logger.warning('Using cached GitHub release after update check failure: %s', exc)
+                    self.finished_data.emit(cached)
+                    return
             self.failed.emit(str(exc))
 
 class MainWindow(QMainWindow):
@@ -1861,25 +1996,35 @@ class MainWindow(QMainWindow):
             f'<b>শিক্ষার্থী:</b> {student} &nbsp; <b>ID:</b> {student_code} &nbsp; '
             f'<b>শ্রেণি:</b> {class_name} &nbsp; <b>শিফট:</b> {shift} &nbsp; '
             f'<b>ব্যাচ:</b> {batch} &nbsp; <b>রোল:</b> {roll}'
-        )
-        head_line = f'{head} — ' if head else ''
+        )        head_line = f'{head} — ' if head else ''
 
         def copy_html(copy_title):
+            # Use HTML tables for the header and signatures because Qt's
+            # QTextDocument printer does not reliably support CSS flexbox.
+            header_logo = (
+                f'<td class="logo-cell">{logo_html}</td>' if logo_html else ''
+            )
+            header_spacer = '<td class="logo-spacer"></td>' if logo_html else ''
             return (
                 '<section class="copy">'
-                '<div class="brandrow">' + logo_html +
-                f'<div><div class="brand">{center}</div><div class="identity">{identity_html}</div></div></div>'
+                '<table class="brandtable"><tr>' + header_logo +
+                f'<td class="brandcell"><div class="brand">{center}</div>'
+                f'<div class="identity">{identity_html}</div></td>' +
+                header_spacer +
+                '</tr></table>'
                 f'<div class="copytitle">ফি জমার রসিদ — {copy_title}</div>'
                 f'<div class="meta"><b>রসিদ:</b> {receipt_no} &nbsp; <b>তারিখ:</b> {payment_date} &nbsp; <b>পদ্ধতি:</b> {method}</div>'
                 f'<div class="student">{student_line}<br>{phone_text}</div>'
-                '<table class="fee"><thead><tr><th>ফি-এর খাত</th><th>মাস</th><th class="amount">পরিমাণ</th></tr></thead>'
+                '<table class="fee" width="100%"><thead><tr><th width="46%">ফি-এর খাত</th><th width="27%">মাস</th><th class="amount" width="27%">পরিমাণ</th></tr></thead>'
                 f'<tbody>{item_rows}</tbody></table>'
                 f'<div class="total">সর্বমোট: ৳ {money(total)}</div>'
-                + '<div class="watermark">PAID</div>'
+                + '<div class="paid-wrap"><div class="paid-seal">PAID</div></div>'
                 + f'<div class="words">কথায়: {amount_in_words_bengali(total)}</div>'
                 + (f'<div class="note">নোট: {note}</div>' if note else '')
-                + '<div class="signrow"><span>শিক্ষার্থী / অভিভাবকের স্বাক্ষর</span>'
-                + f'<span>{head_line}গ্রহণকারীর স্বাক্ষর</span></div>'
+                + '<table class="signrow" width="100%"><tr>'
+                + '<td class="signcell">অভিভাবকের স্বাক্ষর</td>'
+                + '<td class="signcell">গ্রহণকারীর স্বাক্ষর</td>'
+                + '</tr></table>'
                 + '</section>'
             )
 
@@ -1894,24 +2039,30 @@ class MainWindow(QMainWindow):
             '.fee th{background-color:#e8f3f2 !important;color:#14545a !important;}'
             '.note{background-color:#f8fafc !important;color:#172033 !important;}'
             '.copy{background-color:#ffffff !important;color:#172033 !important;}'
-            '.copy{height:132mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
+            '.copy{height:128mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
             'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
-            '.brandrow{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f766e;padding-bottom:5px;}'
-            '.brand{font-size:16pt;font-weight:800;color:#123b46;}'
-            '.identity{font-size:7.5pt;color:#475569;margin-top:2px;}'
+            '.brandtable{width:100%;border-collapse:collapse;border-bottom:2px solid #0f766e;margin-bottom:4px;}'
+            '.logo-cell{width:56px;text-align:left;vertical-align:middle;padding:0 9px 5px 0;}'
+            '.logo-spacer{width:56px;vertical-align:middle;padding:0;}'
+            '.brandcell{text-align:center;vertical-align:middle;padding:0 4px 5px 0;}'
+            '.brand{font-size:16pt;font-weight:800;color:#123b46;text-align:center;}'
+            '.identity{font-size:7.5pt;color:#475569;margin-top:2px;text-align:center;}'
             '.copytitle{text-align:center;font-size:11pt;font-weight:800;color:#0f766e;margin:7px 0;}'
             '.meta{background:#f1f5f9;padding:6px 8px;border-radius:4px;margin-bottom:7px;}'
             '.student{padding:6px 7px;border:1px solid #dbe3ea;line-height:1.7;margin-bottom:7px;}'
-            '.fee{width:100%;border-collapse:collapse;margin-top:5px;}'
+            '.fee{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px;}'
             '.fee th,.fee td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;}'
             '.fee th{background:#e8f3f2;color:#14545a;}'
             '.amount{text-align:right!important;white-space:nowrap;}'
             '.total{text-align:right;font-size:12pt;font-weight:800;color:#0f625d;margin-top:7px;}'
-            '.watermark{text-align:center;color:#e8f0f2;font-size:22pt;font-weight:900;letter-spacing:5px;line-height:1.0;}'
+            '.paid-wrap{width:100%;text-align:center;margin:9px 0 4px 0;}'
+            '.paid-seal{display:inline-block;width:23mm;height:23mm;line-height:23mm;text-align:center;vertical-align:middle;'
+            'border:2px solid #0f766e;border-radius:50%;color:#0f766e;font-size:13pt;font-weight:900;letter-spacing:1.5px;'
+            'background-color:#ffffff;}'
             '.words{text-align:right;font-size:8pt;color:#334155;margin-top:2px;}'
             '.note{font-size:8pt;margin-top:5px;padding:5px;background:#f8fafc;}'
-            '.signrow{display:flex;justify-content:space-between;margin-top:20px;padding-top:7px;}'
-            '.signrow span{width:42%;text-align:center;border-top:1px solid #64748b;padding-top:4px;}'
+            '.signrow{width:100%;border-collapse:separate;border-spacing:18px 0;margin-top:22px;}'
+            '.signcell{width:50%;text-align:center;border-top:1px solid #64748b;padding-top:5px;font-size:8pt;vertical-align:top;}'
             '.head{font-size:7pt;font-weight:600;margin-bottom:2px;}'
             '.cutline{border-top:1px dashed #64748b;margin:0 0 5mm 0;text-align:center;color:#64748b;font-size:7pt;}'
             '</style></head><body>'
@@ -2333,7 +2484,7 @@ class MainWindow(QMainWindow):
     def settings_page(self):
         p = self.pages[6]
         self.reset(p)
-        self.page_head(p, 'ব্যাকআপ ও সেটিংস', 'প্রতিষ্ঠানের পরিচিতি, থিম, ডেটা এক্সপোর্ট ও নিরাপদ ব্যাকআপ')
+        self.page_head(p, 'ব্যাকআপ ও সেটিংস', 'প্রতিষ্ঠানের পরিচিতি, ডেটা এক্সপোর্ট ও নিরাপদ ব্যাকআপ')
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -2347,7 +2498,7 @@ class MainWindow(QMainWindow):
         with connect() as c:
             cfg = {r['key']: r['value'] for r in c.execute(
                 "select key,value from settings where key in "
-                "('center_name','head_name','established_year','center_address','center_phone','center_logo_path','theme_mode')"
+                "('center_name','head_name','established_year','center_address','center_phone','center_logo_path')"
             ).fetchall()}
         form_card = QFrame()
         form_card.setObjectName('metricCard')
@@ -2370,24 +2521,12 @@ class MainWindow(QMainWindow):
         logo_pick = QPushButton('লোগো নির্বাচন')
         logo_pick.clicked.connect(lambda: self.choose_center_logo(logo_path))
         logo_row.addWidget(logo_pick)
-        self.theme_combo = QComboBox()
-        self.theme_combo.addItem('সিস্টেম (Auto)', 'system')
-        self.theme_combo.addItem('লাইট মোড', 'light')
-        self.theme_combo.addItem('ডার্ক মোড', 'dark')
-        current_mode = cfg.get('theme_mode') or self.theme_mode or 'system'
-        idx = self.theme_combo.findData(current_mode)
-        if idx >= 0:
-            self.theme_combo.blockSignals(True)
-            self.theme_combo.setCurrentIndex(idx)
-            self.theme_combo.blockSignals(False)
-        self.theme_combo.currentIndexChanged.connect(lambda *_: self.set_theme(self.theme_combo.currentData()))
         form.addRow('কোচিং/প্রতিষ্ঠানের নাম', edit)
         form.addRow('প্রতিষ্ঠান প্রধানের নাম', head)
         form.addRow('প্রতিষ্ঠার সাল', established)
         form.addRow('কোচিংয়ের ঠিকানা', address)
         form.addRow('যোগাযোগের নম্বর', center_phone)
         form.addRow('কোচিংয়ের লোগো', logo_row)
-        form.addRow('থিম মোড', self.theme_combo)
         update_auto = QCheckBox('অ্যাপ চালুর সময় GitHub Release থেকে আপডেট খুঁজবে')
         with connect() as c:
             update_row = c.execute("SELECT value FROM settings WHERE key='auto_check_updates'").fetchone()
@@ -2501,6 +2640,12 @@ class MainWindow(QMainWindow):
         if result.get('mode') != 'check':
             return
         self._latest_release_info = result
+        if result.get('cached') and not getattr(self, '_update_check_silent', False):
+            QMessageBox.information(
+                self, 'GitHub সাময়িকভাবে সীমাবদ্ধ',
+                'GitHub API সীমাবদ্ধতার কারণে বিকল্প feed বা সংরক্ষিত Release তথ্য দেখানো হচ্ছে।\n'
+                'এটি নতুন Release প্রকাশের পরপরই আপডেট নাও হতে পারে।'
+            )
         latest = result.get('tag', '')
         if not latest:
             if not getattr(self, '_update_check_silent', False):
@@ -2850,8 +2995,7 @@ class MainWindow(QMainWindow):
     def restore_full(self):
         path, _ = QFileDialog.getOpenFileName(self, 'সম্পূর্ণ ZIP ব্যাকআপ নির্বাচন', '', 'ZIP Backup (*.zip)')
         if not path or not ask(self, 'সতর্কতা', 'বর্তমান ডেটাবেসের ব্যাকআপ নিয়ে ZIP থেকে ডেটা Restore করবেন?'):
-            return
-        tmp = APP_DIR / 'restore_check.db'
+            return        tmp = APP_DIR / 'restore_check.db'
         try:
             with zipfile.ZipFile(path, 'r') as z:
                 if 'database/ccms.db' not in set(z.namelist()):
