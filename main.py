@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CCMS Ultimate 5.1.8 — class, shift, batch and itemized fee receipts."""
+"""CCMS Ultimate 5.1.9 — GitHub release updater and itemized fee receipts."""
 import os, sys, sqlite3, shutil, urllib.parse, urllib.request, subprocess, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 APP_NAME = 'Coaching Center Management Software'
 APP_SHORT = 'CCMS'
-APP_VERSION = '5.1.8'
+APP_VERSION = '5.1.9'
 ASSET_DIR = Path(__file__).resolve().parent / 'assets'
 LOGO_PATH = ASSET_DIR / 'ccms_logo.png'
 PUBLISHER = 'Satu Kumar Bala'
