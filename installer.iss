@@ -1,6 +1,6 @@
 #define MyAppName "CCMS"
 #ifndef MyAppVersion
-  #define MyAppVersion "5.0.0"
+  #define MyAppVersion "5.1.9"
 #endif
 #define MyAppPublisher "Satu Kumar Bala"
 #define MyAppExeName "CCMS.exe"
