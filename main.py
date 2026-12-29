@@ -869,7 +869,7 @@ class StudentProfileDialog(QDialog):
         name.setObjectName('pageHeading')
         info_col.addWidget(name)
         info_col.addWidget(QLabel(f"শিক্ষার্থী আইডি: {student['student_code'] or student['id']}"))
-        info_col.addWidget(QLabel(f"শ্রেণি: {student['class_name'] or '—'}    ব্যাচ: {student['batch'] or '—'}    রোল: {student['roll'] or '—'}"))
+        info_col.addWidget(QLabel(f"শ্রেণি: {student['class_name'] or '—'}    শিফট: {student['shift'] or '—'}    ব্যাচ: {student['batch'] or '—'}    রোল: {student['roll'] or '—'}"))
         info_col.addWidget(QLabel('অবস্থা: সক্রিয়' if student['active'] else 'অবস্থা: নিষ্ক্রিয়'))
         info_col.addStretch()
         head.addLayout(info_col, 1)
