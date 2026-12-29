@@ -204,6 +204,9 @@ def init_db():
     with connect() as c:
         c.execute('PRAGMA journal_mode=WAL')
         c.executescript(SCHEMA)
+        c.execute("INSERT INTO payment_items(payment_id,fee_type,fee_month,amount) "
+                  "SELECT p.id,p.fee_type,p.fee_month,p.amount FROM payments p "
+                  "WHERE NOT EXISTS (SELECT 1 FROM payment_items i WHERE i.payment_id=p.id)")
         for table in ('students', 'payments'):
             cols = {r['name'] for r in c.execute(f'PRAGMA table_info({table})')}
             if 'deleted_at' not in cols:
@@ -1694,7 +1697,7 @@ class MainWindow(QMainWindow):
             return None
         with connect() as c:
             return c.execute(
-                'select p.*,s.name,s.phone,s.whatsapp,s.student_code,s.guardian from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
+                'select p.*,s.name,s.phone,s.whatsapp,s.student_code,s.guardian,s.class_name,s.shift,s.batch,s.roll from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
                 (rid,)
             ).fetchone()
 
@@ -1704,108 +1707,106 @@ class MainWindow(QMainWindow):
                 "select key,value from settings where key in "
                 "('center_name','head_name','established_year','center_address','center_phone','center_logo_path')"
             ).fetchall()}
+            items = c.execute(
+                'select fee_type,fee_month,amount from payment_items where payment_id=? order by id',
+                (r['id'],)
+            ).fetchall()
 
-        def safe(value, fallback=''):
+        def safe(value, fallback='—'):
             return html.escape(str(value or fallback).strip())
 
+        if not items:
+            items = [{'fee_type': r['fee_type'], 'fee_month': r['fee_month'], 'amount': r['amount']}]
         center = safe(cfg.get('center_name'), 'CCMS')
-        head = safe(cfg.get('head_name'))
-        established = safe(cfg.get('established_year'))
-        address = safe(cfg.get('center_address'))
-        center_phone = safe(cfg.get('center_phone'))
+        head = safe(cfg.get('head_name'), '')
+        established = safe(cfg.get('established_year'), '')
+        address = safe(cfg.get('center_address'), '')
+        center_phone = safe(cfg.get('center_phone'), '')
         student = safe(r['name'])
-        student_code = safe(r['student_code'], '—')
+        student_code = safe(r['student_code'])
+        class_name = safe(r['class_name'])
+        shift = safe(r['shift'])
+        batch = safe(r['batch'])
+        roll = safe(r['roll'])
         receipt_no = safe(r['receipt_no'])
         payment_date = safe(r['payment_date'])
-        fee_type = safe(r['fee_type'])
-        fee_month = safe(r['fee_month'], '—')
-        method = safe(r['method'], '—')
-        phone = safe(r['phone'])
-        note = safe(r['note'])
+        method = safe(r['method'])
+        phone = safe(r['phone'], '')
+        note = safe(r['note'], '')
+        total = sum(float(x['amount'] or 0) for x in items)
 
         logo_html = ''
         logo_path = Path(str(cfg.get('center_logo_path') or '')).expanduser()
         if logo_path.is_file():
             logo_url = html.escape(QUrl.fromLocalFile(str(logo_path.resolve())).toString(), quote=True)
-            logo_html = f'<img src="{logo_url}" width="72" height="72" style="object-fit:contain;">'
+            logo_html = f'<img src="{logo_url}" width="46" height="46" style="object-fit:contain;">'
 
-        identity_cells = []
+        identity = []
         if established:
-            identity_cells.append(f'<td><span>প্রতিষ্ঠিত</span><b>{established}</b></td>')
+            identity.append(f'<span>প্রতিষ্ঠিত: {established}</span>')
         if address:
-            identity_cells.append(f'<td><span>ঠিকানা</span><b>{address}</b></td>')
+            identity.append(f'<span>ঠিকানা: {address}</span>')
         if center_phone:
-            identity_cells.append(f'<td><span>যোগাযোগ</span><b>{center_phone}</b></td>')
-        identity_html = (
-            '<table class="identity"><tr>' + ''.join(identity_cells) + '</tr></table>'
-            if identity_cells else ''
+            identity.append(f'<span>যোগাযোগ: {center_phone}</span>')
+        identity_html = ' &nbsp; | &nbsp; '.join(identity)
+        item_rows = ''.join(
+            '<tr><td>' + safe(item['fee_type']) + '</td><td>' +
+            safe(item['fee_month'], '—') + '</td><td class="amount">৳ ' +
+            money(item['amount']) + '</td></tr>'
+            for item in items
         )
-        head_html = (
-            f'<div style="font-size:12pt;font-weight:700;margin-bottom:8px;">{head}</div>'
-            if head else ''
+        phone_text = f'মোবাইল: {phone} &nbsp; | &nbsp; ' if phone else ''
+        student_line = (
+            f'<b>শিক্ষার্থী:</b> {student} &nbsp; <b>ID:</b> {student_code} &nbsp; '
+            f'<b>শ্রেণি:</b> {class_name} &nbsp; <b>শিফট:</b> {shift} &nbsp; '
+            f'<b>ব্যাচ:</b> {batch} &nbsp; <b>রোল:</b> {roll}'
         )
-        phone_row = (
-            f'<tr><td class="field"><span>মোবাইল</span><b>{phone}</b></td>'
-            '<td class="field"><span>পেমেন্ট পদ্ধতি</span><b>' + method + '</b></td></tr>'
-            if phone else
-            f'<tr><td class="field" colspan="2"><span>পেমেন্ট পদ্ধতি</span><b>{method}</b></td></tr>'
-        )
-        note_html = f'<div class="note"><b>নোট:</b> {note}</div>' if note else ''
+        head_line = f'<div class="head">{head}</div>' if head else ''
+
+        def copy_html(copy_title):
+            return (
+                '<section class="copy">'
+                '<div class="brandrow">' + logo_html +
+                f'<div><div class="brand">{center}</div><div class="identity">{identity_html}</div></div></div>'
+                f'<div class="copytitle">ফি জমার রসিদ — {copy_title}</div>'
+                f'<div class="meta"><b>রসিদ:</b> {receipt_no} &nbsp; <b>তারিখ:</b> {payment_date} &nbsp; <b>পদ্ধতি:</b> {method}</div>'
+                f'<div class="student">{student_line}<br>{phone_text}</div>'
+                '<table class="fee"><thead><tr><th>ফি-এর খাত</th><th>মাস</th><th class="amount">পরিমাণ</th></tr></thead>'
+                f'<tbody>{item_rows}</tbody></table>'
+                f'<div class="total">সর্বমোট: ৳ {money(total)}</div>'
+                + (f'<div class="note">নোট: {note}</div>' if note else '')
+                + '<div class="signrow"><span>শিক্ষার্থী / অভিভাবকের স্বাক্ষর</span>'
+                + f'<span>{head_line}গ্রহণকারীর স্বাক্ষর</span></div>'
+                + '</section>'
+            )
 
         return (
             '<html><head><meta charset="utf-8"><style>'
-            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:10.5pt;}'
-            'table{border-collapse:separate;border-spacing:0;width:100%;}'
-            '.receipt{width:680px;margin:10px auto;padding:26px;border:1px solid #d9e4ec;border-radius:18px;}'
-            '.topline{height:6px;background:#0f766e;border-radius:4px;margin-bottom:20px;}'
-            '.brand{font-size:23pt;font-weight:800;color:#123b46;text-align:left;}'
-            '.identity{width:100%;margin-top:9px;border-collapse:separate;border-spacing:5px 0;}'
-            '.identity td{background:#f5f8fb;border:1px solid #e3ebf1;padding:7px 9px;vertical-align:top;}'
-            '.identity span{display:block;color:#64748b;font-size:8pt;margin-bottom:3px;}'
-            '.identity b{display:block;color:#334155;font-size:9pt;font-weight:600;}'
-            '.muted{color:#64748b;font-size:9pt;}'
-            '.receipt-title{display:inline-block;margin-top:13px;padding:8px 22px;background:#e9f5f4;'
-            'color:#0f766e;font-size:14pt;font-weight:800;border-radius:18px;}'
-            '.meta{margin-top:22px;background:#f5f8fb;border:1px solid #e3ebf1;border-radius:10px;}'
-            '.meta td{padding:10px 13px;width:50%;}'
-            '.section{margin:20px 0 9px;color:#0f5960;font-size:12pt;font-weight:800;}'
-            '.field{border:1px solid #e2e8f0;padding:11px 13px;width:50%;}'
-            '.field span{display:block;color:#64748b;font-size:8.5pt;margin-bottom:5px;}'
-            '.field b{font-size:10.5pt;color:#172033;}'
-            '.fee th{background:#eaf4f4;color:#14545a;text-align:left;padding:12px;border:1px solid #d7e5e5;}'
-            '.fee td{padding:13px;border:1px solid #e2e8f0;}'
-            '.total{margin-top:14px;padding:15px 18px;background:#eaf5f3;color:#0f625d;'
-            'font-size:17pt;font-weight:800;text-align:right;border-radius:10px;}'
-            '.watermark{margin:15px 0 9px;text-align:center;color:#e8f0f2;font-size:52pt;'
-            'font-weight:900;letter-spacing:7px;line-height:1.05;}'
-            '.note{margin-top:12px;padding:10px 12px;background:#f8fafc;border-left:3px solid #94a3b8;}'
-            '.sign{margin-top:42px;width:100%;} .sign td{width:50%;text-align:center;padding:8px;}'
-            '.signline{border-top:1px solid #94a3b8;padding-top:8px;color:#475569;font-size:9pt;}'
+            '@page{size:A4 portrait;margin:8mm;}'
+            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:8.5pt;margin:0;}'
+            '.copy{height:132mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
+            'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
+            '.brandrow{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f766e;padding-bottom:5px;}'
+            '.brand{font-size:16pt;font-weight:800;color:#123b46;}'
+            '.identity{font-size:7.5pt;color:#475569;margin-top:2px;}'
+            '.copytitle{text-align:center;font-size:11pt;font-weight:800;color:#0f766e;margin:7px 0;}'
+            '.meta{background:#f1f5f9;padding:6px 8px;border-radius:4px;margin-bottom:7px;}'
+            '.student{padding:6px 7px;border:1px solid #dbe3ea;line-height:1.7;margin-bottom:7px;}'
+            '.fee{width:100%;border-collapse:collapse;margin-top:5px;}'
+            '.fee th,.fee td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;}'
+            '.fee th{background:#e8f3f2;color:#14545a;}'
+            '.amount{text-align:right!important;white-space:nowrap;}'
+            '.total{text-align:right;font-size:12pt;font-weight:800;color:#0f625d;margin-top:7px;}'
+            '.note{font-size:8pt;margin-top:5px;padding:5px;background:#f8fafc;}'
+            '.signrow{display:flex;justify-content:space-between;margin-top:20px;padding-top:7px;}'
+            '.signrow span{width:42%;text-align:center;border-top:1px solid #64748b;padding-top:4px;}'
+            '.head{font-size:7pt;font-weight:600;margin-bottom:2px;}'
+            '.cutline{border-top:1px dashed #64748b;margin:0 0 5mm 0;text-align:center;color:#64748b;font-size:7pt;}'
             '</style></head><body>'
-            '<div class="receipt"><div class="topline"></div>'
-            '<table><tr><td style="width:92px;vertical-align:middle;text-align:left;">' + logo_html + '</td>'
-            '<td style="text-align:left;vertical-align:middle;">'
-            f'<div class="brand">{center}</div>'
-            '<div class="receipt-title">ফি জমার রশিদ</div></td></tr></table>'
-            + identity_html
-            + '<table class="meta"><tr>'
-            f'<td><span class="muted">রশিদ নম্বর</span><br><b>{receipt_no}</b></td>'
-            f'<td style="text-align:right;"><span class="muted">তারিখ</span><br><b>{payment_date}</b></td>'
-            '</tr></table>'
-            '<div class="section">শিক্ষার্থীর তথ্য</div>'
-            '<table><tr>'
-            f'<td class="field"><span>শিক্ষার্থীর নাম</span><b>{student}</b></td>'
-            f'<td class="field"><span>শিক্ষার্থী ID</span><b>{student_code}</b></td></tr>'
-            + phone_row + '</table>'
-            '<div class="watermark">PAID</div>'
-            '<div class="section">ফি জমার বিবরণ</div>'
-            '<table class="fee"><tr><th>ফি-এর ধরন</th><th>মাস</th><th style="text-align:right;">পরিমাণ</th></tr>'
-            f'<tr><td>{fee_type}</td><td>{fee_month}</td><td style="text-align:right;">৳ {money(r["amount"])}</td></tr></table>'
-            f'<div class="total">সর্বমোট&nbsp;&nbsp; ৳ {money(r["amount"])}</div>'
-            + note_html
-            + '<table class="sign"><tr><td><div class="signline">শিক্ষার্থীর স্বাক্ষর</div></td>'
-            f'<td>{head_html}<div class="signline">কর্তৃপক্ষের স্বাক্ষর</div></td></tr></table>'
-            '</div></body></html>'
+            + copy_html('শিক্ষার্থী / অভিভাবকের কপি')
+            + '<div class="cutline">এখান থেকে কেটে আলাদা করুন</div>'
+            + copy_html('অফিস কপি')
+            + '</body></html>'
         )
 
     def preview_html(self, html_content, title='প্রিন্ট প্রিভিউ'):
@@ -1835,7 +1836,7 @@ class MainWindow(QMainWindow):
     def receipt_by_no(self, no):
         with connect() as c:
             r = c.execute(
-                'select p.*,s.name,s.student_code,s.phone,s.whatsapp,s.guardian from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
+                'select p.*,s.name,s.student_code,s.phone,s.whatsapp,s.guardian,s.class_name,s.shift,s.batch,s.roll from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
                 (no,)
             ).fetchone()
         if r:
