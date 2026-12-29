@@ -2996,7 +2996,8 @@ class MainWindow(QMainWindow):
     def restore_full(self):
         path, _ = QFileDialog.getOpenFileName(self, 'সম্পূর্ণ ZIP ব্যাকআপ নির্বাচন', '', 'ZIP Backup (*.zip)')
         if not path or not ask(self, 'সতর্কতা', 'বর্তমান ডেটাবেসের ব্যাকআপ নিয়ে ZIP থেকে ডেটা Restore করবেন?'):
-            return        tmp = APP_DIR / 'restore_check.db'
+            return
+        tmp = APP_DIR / 'restore_check.db'
         try:
             with zipfile.ZipFile(path, 'r') as z:
                 if 'database/ccms.db' not in set(z.namelist()):
