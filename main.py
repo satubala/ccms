@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """CCMS Ultimate 5.1.8 — class, shift, batch and itemized fee receipts."""
-import os, sys, sqlite3, shutil, urllib.parse, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
+import os, sys, sqlite3, shutil, urllib.parse, urllib.request, subprocess, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from datetime import date, datetime
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QTableWidget, QTableWidgetItem, QHeaderView,
     QLineEdit, QComboBox, QCompleter, QDialog, QFormLayout, QDoubleSpinBox, QTextEdit, QMessageBox, QFileDialog,
-    QDateEdit, QAbstractItemView, QScrollArea, QGraphicsOpacityEffect, QInputDialog, QTextBrowser
+    QDateEdit, QAbstractItemView, QScrollArea, QGraphicsOpacityEffect, QInputDialog, QTextBrowser, QCheckBox
 )
 
 APP_NAME = 'Coaching Center Management Software'
@@ -1082,12 +1082,73 @@ class CloudBackupWorker(QThread):
             self.completed.emit(False, str(exc))
 
 
+
+class GitHubReleaseWorker(QThread):
+    finished_data = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, mode='check', download_url='', expected_digest='', parent=None):
+        super().__init__(parent)
+        self.mode = mode
+        self.download_url = download_url
+        self.expected_digest = expected_digest
+
+    def run(self):
+        try:
+            if self.mode == 'check':
+                request = urllib.request.Request(
+                    'https://api.github.com/repos/satubala/ccms/releases/latest',
+                    headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'CCMS-Updater'}
+                )
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    release = json.loads(response.read().decode('utf-8'))
+                assets = release.get('assets') or []
+                installer = next((a for a in assets if a.get('name') == 'CCMS_Setup.exe'), None)
+                self.finished_data.emit({
+                    'mode': 'check',
+                    'tag': str(release.get('tag_name') or '').lstrip('v'),
+                    'name': release.get('name') or release.get('tag_name') or 'CCMS Release',
+                    'body': release.get('body') or '',
+                    'url': installer.get('browser_download_url') if installer else '',
+                    'digest': installer.get('digest') if installer else '',
+                    'html_url': release.get('html_url') or 'https://github.com/satubala/ccms/releases'
+                })
+                return
+            if self.mode == 'download':
+                if not self.download_url.startswith('https://github.com/satubala/ccms/releases/download/'):
+                    raise ValueError('অনুমোদিত GitHub Release URL নয়।')
+                request = urllib.request.Request(self.download_url, headers={'User-Agent': 'CCMS-Updater'})
+                target_dir = APP_DIR / 'updates'
+                target_dir.mkdir(parents=True, exist_ok=True)
+                target = target_dir / 'CCMS_Setup.exe'
+                digest = hashlib.sha256()
+                with urllib.request.urlopen(request, timeout=60) as response, open(target, 'wb') as output:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        digest.update(chunk)
+                actual = digest.hexdigest()
+                expected = self.expected_digest.replace('sha256:', '').strip().lower()
+                if not expected or len(expected) != 64 or actual.lower() != expected:
+                    try:
+                        target.unlink()
+                    except OSError:
+                        pass
+                    raise ValueError('GitHub Release asset-এর SHA-256 digest পাওয়া যায়নি বা মেলেনি। নিরাপত্তার জন্য ইনস্টলার চালানো হয়নি।')
+                self.finished_data.emit({'mode': 'download', 'path': str(target)})
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self._force_fullscreen = False
         self._minimizing = False
         self._cloud_backup_worker = None
+        self._release_worker = None
+        self._latest_release_info = None
         self._cloud_backup_timer = QTimer(self)
         self._cloud_backup_timer.setInterval(15000)
         self._cloud_backup_timer.timeout.connect(self.process_cloud_backup)
@@ -1234,6 +1295,7 @@ class MainWindow(QMainWindow):
         self.dashboard()
         self.set_theme(self.theme_mode, persist=False)
         self.update_responsive()
+        QTimer.singleShot(2500, self.maybe_auto_check_updates)
 
     def logout(self):
         if not ask(self, 'Logout', 'এই কম্পিউটারে সংরক্ষিত Google Admin session মুছে ফেলা হবে। পরেরবার চালু করতে অনলাইনে Google Sign-In করতে হবে। Logout করবেন?'):
@@ -2305,6 +2367,21 @@ class MainWindow(QMainWindow):
         form.addRow('যোগাযোগের নম্বর', center_phone)
         form.addRow('কোচিংয়ের লোগো', logo_row)
         form.addRow('থিম মোড', self.theme_combo)
+        update_auto = QCheckBox('অ্যাপ চালুর সময় GitHub Release থেকে আপডেট খুঁজবে')
+        with connect() as c:
+            update_row = c.execute("SELECT value FROM settings WHERE key='auto_check_updates'").fetchone()
+        update_auto.setChecked((update_row['value'] if update_row else '1') == '1')
+        update_auto.stateChanged.connect(lambda state: self.save_update_preference(state == Qt.Checked))
+        form.addRow('সফটওয়্যার আপডেট', update_auto)
+        update_row_box = QHBoxLayout()
+        update_button = QPushButton('আপডেট চেক করুন')
+        update_button.clicked.connect(self.check_for_updates)
+        update_row_box.addWidget(update_button)
+        update_row_box.addStretch(1)
+        update_status = QLabel(f'বর্তমান ভার্সন: {APP_VERSION}')
+        update_status.setObjectName('chartSubtitle')
+        update_row_box.addWidget(update_status)
+        form.addRow('আপডেট অবস্থা', update_row_box)
         form_lay.addLayout(form)
         save = QPushButton('পরিচিতি সংরক্ষণ')
         save.setObjectName('primary')
@@ -2373,6 +2450,88 @@ class MainWindow(QMainWindow):
 
         scroll.setWidget(body)
         p.layout().addWidget(scroll)
+
+
+    def save_update_preference(self, enabled):
+        with connect() as c:
+            c.execute("INSERT INTO settings(key,value) VALUES('auto_check_updates',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      ('1' if enabled else '0',))
+
+    def maybe_auto_check_updates(self):
+        with connect() as c:
+            row = c.execute("SELECT value FROM settings WHERE key='auto_check_updates'").fetchone()
+        if not row or row['value'] == '1':
+            self.check_for_updates(silent=True)
+
+    def check_for_updates(self, silent=False):
+        if self._release_worker and self._release_worker.isRunning():
+            return
+        self._update_check_silent = silent
+        self._release_worker = GitHubReleaseWorker('check', parent=self)
+        self._release_worker.finished_data.connect(self.handle_update_result)
+        self._release_worker.failed.connect(lambda message: self.handle_update_error(message, silent))
+        self._release_worker.start()
+
+    def handle_update_error(self, message, silent=False):
+        if not silent:
+            QMessageBox.warning(self, 'আপডেট পরীক্ষা ব্যর্থ', 'GitHub Release পরীক্ষা করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।\\n\\n' + message)
+
+    def handle_update_result(self, result):
+        if result.get('mode') != 'check':
+            return
+        self._latest_release_info = result
+        latest = result.get('tag', '')
+        if not latest:
+            if not getattr(self, '_update_check_silent', False):
+                QMessageBox.information(self, 'আপডেট', 'GitHub-এ কোনো প্রকাশিত ভার্সন পাওয়া যায়নি।')
+            return
+        def version_tuple(value):
+            try:
+                return tuple(int(part) for part in re.findall(r'\d+', value)[:4])
+            except Exception:
+                return (0,)
+        if version_tuple(latest) <= version_tuple(APP_VERSION):
+            if not getattr(self, '_update_check_silent', False):
+                QMessageBox.information(self, 'আপডেট', f'আপনার CCMS সর্বশেষ ভার্সন ({APP_VERSION}) ব্যবহার করছে।')
+            return
+        details = (result.get('body') or '').strip()
+        message = f'নতুন CCMS ভার্সন পাওয়া গেছে: {latest}\nবর্তমান ভার্সন: {APP_VERSION}\n\n{details[:2500]}\n\nআপডেট ডাউনলোড করবেন?'
+        if not result.get('url') or not result.get('digest'):
+            message += '\n\nনিরাপদ স্বয়ংক্রিয় ইনস্টলের জন্য Release asset-এর SHA-256 digest প্রকাশ করা নেই। GitHub Release পেজ খুলে ম্যানুয়ালি ডাউনলোড করুন।'
+            answer = QMessageBox.question(self, 'নতুন আপডেট পাওয়া গেছে', message, QMessageBox.Yes | QMessageBox.No)
+            if answer == QMessageBox.Yes:
+                QDesktopServices.openUrl(QUrl(result.get('html_url') or 'https://github.com/satubala/ccms/releases'))
+            return
+        answer = QMessageBox.question(self, 'নতুন আপডেট পাওয়া গেছে', message, QMessageBox.Yes | QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            self.download_update(result)
+
+    def download_update(self, release):
+        if self._release_worker and self._release_worker.isRunning():
+            return
+        self._release_worker = GitHubReleaseWorker('download', release['url'], release['digest'], self)
+        self._release_worker.finished_data.connect(self.handle_update_download)
+        self._release_worker.failed.connect(lambda message: QMessageBox.warning(self, 'আপডেট ডাউনলোড ব্যর্থ', message))
+        self._release_worker.start()
+
+    def handle_update_download(self, result):
+        if result.get('mode') != 'download':
+            return
+        path = result.get('path', '')
+        answer = QMessageBox.question(
+            self, 'ডাউনলোড সম্পন্ন',
+            'ইনস্টলারের SHA-256 যাচাই সফল হয়েছে। CCMS বন্ধ করে নতুন ভার্সন ইনস্টলার চালু করবেন?',
+            QMessageBox.Yes | QMessageBox.No
+        )
+        if answer == QMessageBox.Yes:
+            try:
+                if sys.platform == 'win32':
+                    os.startfile(path)
+                else:
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+                self.close()
+            except Exception as exc:
+                QMessageBox.warning(self, 'ইনস্টলার চালু হয়নি', str(exc))
 
     def show_activity_history(self):
         dlg = QDialog(self)
