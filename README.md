@@ -17,7 +17,7 @@
 
 The Windows installer is published through the [CCMS v5.2.0 release page](https://github.com/satubala/ccms/releases/tag/v5.2.0). Open the release and download `CCMS_Setup.exe` from **Assets** when the release workflow has finished uploading it. If the installer is not listed yet, check the [v5.2.0 release workflow](https://github.com/satubala/ccms/releases/tag/v5.2.0) for its current status. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
 
-You can also open the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml), select a successful run, and download the `CCMS-Windows-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`. The latest verified manual build is [run #52497247060](https://github.com/satubala/ccms/actions/runs/52497247060). Its artifact is retained for 14 days.
+You can also open the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml), select a successful run, and download the `CCMS-Windows-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`. The v5.2.0 tag-triggered Windows build completed successfully in [run #128](https://github.com/satubala/ccms/actions/runs/52498567866), and the installer is attached to the release.
 
 > Download installers only from this repository's official GitHub Releases or Actions artifacts. Back up existing application data before installing an update. Do not delete the application-data folder when upgrading.
 
@@ -141,7 +141,7 @@ The application has not yet undergone an independent security audit. Review the 
 
 ## Testing status
 
-The updater pull request's automated tests and Windows application/installer build completed successfully. The v5.2.0 tag-triggered release workflow is tracked in [run #119](https://github.com/satubala/ccms/actions/runs/52497247060); the installer appears in the Release Assets after that workflow completes. CI success does not replace hands-on testing on supported Windows systems.
+The v5.2.0 tag-triggered workflow [run #128](https://github.com/satubala/ccms/actions/runs/52498567866) completed successfully, including automated tests, Windows application build, installer build, and release upload. The v5.2.0 installer was also manually tested successfully. CI success does not replace testing on other supported Windows systems.
 
 The following areas still require testing on target Windows computers:
 
