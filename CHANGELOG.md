@@ -1,12 +1,12 @@
 # Changelog
 
-## v5.1.10 — Fee layout and dark-mode receipt preview (2026-12-29)
+## v5.2.0 — Fee layout and dark-mode receipt preview (2026-12-29)
 
 - Improve the fee collection dialog layout with a larger window, consistent row heights, fixed column sizing and adequately sized month and amount inputs.
 - Keep receipt previews readable in dark mode by forcing a white page and dark text in the preview.
 - Add regression tests for fee-table layout and light receipt previews.
 
-**Verification:** GitHub Actions Windows application build, installer build and artifact upload completed successfully (run [#125](https://github.com/satubala/ccms/actions/runs/52497247060)); cloud-backup tests also passed. The new release installer still requires tag-triggered publication and hands-on testing.
+**Verification:** The fee-layout and receipt-preview changes passed the Windows application build, installer build, artifact upload and cloud-backup tests before the version bump. The v5.2.0 tag-triggered build and hands-on testing are pending.
 
 ## v5.1.9 — GitHub release updater (2026-12-29)
 

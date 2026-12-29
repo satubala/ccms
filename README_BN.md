@@ -7,7 +7,7 @@
 
 | বিষয় | তথ্য |
 | --- | --- |
-| বর্তমান সংস্করণ | [v5.1.10](https://github.com/satubala/ccms/releases/tag/v5.1.10) |
+| বর্তমান সংস্করণ | [v5.2.0](https://github.com/satubala/ccms/releases/tag/v5.2.0) |
 | প্ল্যাটফর্ম | Windows 10/11 (64-bit) |
 | প্রযুক্তি | Python 3.13, PySide6, SQLite |
 | ধরন | Offline-first Desktop Application |
@@ -15,7 +15,7 @@
 
 ## ডাউনলোড ও ইনস্টল
 
-Windows Installer-এর জন্য [CCMS v5.1.10 Release](https://github.com/satubala/ccms/releases/tag/v5.1.10) পেজ খুলুন। Release workflow সম্পন্ন হয়ে installer আপলোড হলে **Assets** অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। Installer এখনো তালিকায় না এলে [v5.1.10 release workflow](https://github.com/satubala/ccms/actions/runs/52497247060)-এ বর্তমান অবস্থা দেখুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
+Windows Installer-এর জন্য [CCMS v5.2.0 Release](https://github.com/satubala/ccms/releases/tag/v5.2.0) পেজ খুলুন। Release workflow সম্পন্ন হয়ে installer আপলোড হলে **Assets** অংশ থেকে `CCMS_Setup.exe` ডাউনলোড করুন। Installer এখনো তালিকায় না এলে [v5.2.0 release workflow](https://github.com/satubala/ccms/releases/tag/v5.2.0)-এ বর্তমান অবস্থা দেখুন। এই installer-এ আপডেট করা রসিদ ডিজাইন রয়েছে: কোচিংয়ের লোগো ও প্রতিষ্ঠানের নাম পাশাপাশি, আর প্রতিষ্ঠার বছর, ঠিকানা ও ফোন নম্বর সুন্দরভাবে তথ্য-টেবিলে সাজানো হয়েছে।
 
 বিকল্পভাবে [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml) খুলে successful run নির্বাচন করুন। **Artifacts** অংশ থেকে `CCMS-Windows-Installer` ZIP ডাউনলোড করে Extract করুন, তারপর `CCMS_Setup.exe` চালান। সর্বশেষ যাচাইকৃত manual build: [run #52497247060](https://github.com/satubala/ccms/actions/runs/52497247060)। Artifact ১৪ দিন সংরক্ষিত থাকে।
 
@@ -137,7 +137,7 @@ Database-এ ব্যক্তিগত তথ্য, শিক্ষার্�
 
 ## পরীক্ষার অবস্থা
 
-v5.1.10-এর updater pull request-এর জন্য automated tests এবং Windows application/installer build সফল হয়েছে। v5.1.10 tag-এর release workflow বর্তমানে [run #119](https://github.com/satubala/ccms/actions/runs/52497247060)-এ চলছে; workflow শেষ না হওয়া পর্যন্ত Release-এর Assets অংশে installer নাও দেখা যেতে পারে। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি।
+v5.2.0-এর updater pull request-এর জন্য automated tests এবং Windows application/installer build সফল হয়েছে। v5.2.0 tag-এর release workflow বর্তমানে [run #119](https://github.com/satubala/ccms/actions/runs/52497247060)-এ চলছে; workflow শেষ না হওয়া পর্যন্ত Release-এর Assets অংশে installer নাও দেখা যেতে পারে। CI সফল হলেও Windows কম্পিউটারে হাতে-কলমে পরীক্ষা জরুরি।
 
 Target Windows computer-এ বিশেষভাবে পরীক্ষা করুন:
 

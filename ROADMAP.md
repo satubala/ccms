@@ -2,19 +2,19 @@
 
 This roadmap tracks planned maintenance and improvements for the Coaching Centre Management System (CCMS). Priorities may change based on feedback, testing, and available development time.
 
-## Current release: v5.1.10
+## Current release: v5.2.0
 
-- [ ] v5.1.10 GitHub Release published.
-- [ ] v5.1.10 Windows installer asset uploaded and verified.
+- [ ] v5.2.0 GitHub Release published.
+- [ ] v5.2.0 Windows installer asset uploaded and verified.
 - [x] Windows installer build available through GitHub Actions.
-- [x] English and Bengali README installation guidance maintained for v5.1.10.
+- [x] English and Bengali README installation guidance maintained for v5.2.0.
 - [x] Automated cloud-backup test workflow added.
-- [x] Latest observed cloud-backup and Windows-installer workflow runs completed successfully (Actions run #125).
+- [x] Windows application build, installer build and cloud-backup tests passed for the release changes before version bump.
 - [ ] Complete hands-on smoke testing on supported Windows computers before production use.
 
 A successful CI run confirms that the automated workflow completed; it does not prove every GUI workflow or real-world recovery scenario has been manually tested.
 
-## Next milestone: v5.2.0
+## Next milestone: v5.3.0
 
 **Goal:** strengthen data safety, release reliability, and day-to-day usability without disrupting existing records.
 
