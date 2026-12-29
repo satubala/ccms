@@ -1801,6 +1801,7 @@ class MainWindow(QMainWindow):
                 '<table class="fee"><thead><tr><th>ফি-এর খাত</th><th>মাস</th><th class="amount">পরিমাণ</th></tr></thead>'
                 f'<tbody>{item_rows}</tbody></table>'
                 f'<div class="total">সর্বমোট: ৳ {money(total)}</div>'
+                + '<div class="watermark">PAID</div>'
                 + f'<div class="words">কথায়: {amount_in_words_bengali(total)}</div>'
                 + (f'<div class="note">নোট: {note}</div>' if note else '')
                 + '<div class="signrow"><span>শিক্ষার্থী / অভিভাবকের স্বাক্ষর</span>'
@@ -1825,6 +1826,7 @@ class MainWindow(QMainWindow):
             '.fee th{background:#e8f3f2;color:#14545a;}'
             '.amount{text-align:right!important;white-space:nowrap;}'
             '.total{text-align:right;font-size:12pt;font-weight:800;color:#0f625d;margin-top:7px;}'
+            '.watermark{text-align:center;color:#e8f0f2;font-size:22pt;font-weight:900;letter-spacing:5px;line-height:1.0;}'
             '.words{text-align:right;font-size:8pt;color:#334155;margin-top:2px;}'
             '.note{font-size:8pt;margin-top:5px;padding:5px;background:#f8fafc;}'
             '.signrow{display:flex;justify-content:space-between;margin-top:20px;padding-top:7px;}'
