@@ -39,9 +39,11 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 
 ## Features
 
-- Student records and student-photo management
+- Student records and student-photo management, with separate class, shift and batch fields
+- Student lists sorted by class, shift, batch and roll number
 - Attendance management
-- Fee collection, payment history, outstanding balances and printable receipts
+- Multi-category fee collection in one payment, with separate admission, monthly, arrears, exam and other-fee line items
+- Payment history, outstanding balances, and two A4 receipt copies (student/guardian and office) with the amount in words
 - Modern print-friendly receipt with a pale centered **PAID** watermark, side-by-side logo and centre name, and a structured centre-information table
 - Optional coaching identity on receipts: logo, centre name, establishment year, address, contact phone and head name; unset fields are omitted
 - Dashboard, transactions and recycle-bin workflows
