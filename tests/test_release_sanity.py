@@ -26,6 +26,19 @@ class ReleaseSanityTests(unittest.TestCase):
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
 
+    def test_github_release_updater_and_preference_are_present(self):
+        self.assertIn("https://api.github.com/repos/satubala/ccms/releases/latest", self.source)
+        self.assertIn("auto_check_updates", self.source)
+        self.assertIn("SHA-256", self.source)
+        self.assertIn("CCMS_Setup.exe", self.source)
+
+    def test_windows_installer_uses_application_version(self):
+        workflow = (ROOT / ".github" / "workflows" / "windows-release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"/DMyAppVersion=$appVersion"', workflow)
+        self.assertIn('Pattern "^APP_VERSION', workflow)
+
     def test_student_shift_and_payment_items_schema(self):
         self.assertIn("shift TEXT DEFAULT ''", self.source)
         self.assertIn("CREATE TABLE IF NOT EXISTS payment_items", self.source)
