@@ -30,9 +30,11 @@ BACKUP_DIR = APP_DIR / 'backups'
 LOG_DIR = APP_DIR / 'logs'
 LOG_PATH = LOG_DIR / 'ccms.log'
 PHOTO_DIR = APP_DIR / 'student_photos'
+RECEIPT_DIR = APP_DIR / 'receipts'
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Rotating diagnostics stay in the per-user application-data directory.
 logger = logging.getLogger('ccms')
@@ -1840,6 +1842,19 @@ class MainWindow(QMainWindow):
             + '</body></html>'
         )
 
+    def save_receipt_pdf(self, r):
+        RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
+        path = RECEIPT_DIR / f"receipt_{int(r['id'])}.pdf"
+        doc = QTextDocument()
+        doc.setHtml(self.receipt_html(r))
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(str(path))
+        doc.print_(printer)
+        if not path.is_file() or path.stat().st_size <= 0:
+            raise OSError('PDF রসিদ তৈরি করা যায়নি।')
+        return path
+
     def preview_html(self, html_content, title='প্রিন্ট প্রিভিউ'):
         printer = QPrinter(QPrinter.HighResolution)
         dlg = QPrintPreviewDialog(printer, self)
@@ -1873,11 +1888,22 @@ class MainWindow(QMainWindow):
         if r:
             dlg = QDialog(self)
             dlg.setWindowTitle('রসিদ')
-            dlg.resize(720, 560)
+            dlg.resize(720, 600)
             lay = QVBoxLayout(dlg)
             view = QTextBrowser()
             view.setHtml(self.receipt_html(r))
             lay.addWidget(view)
+            try:
+                pdf_path = self.save_receipt_pdf(r)
+                pdf_row = QHBoxLayout()
+                pdf_row.addWidget(QLabel(f'PDF সংরক্ষিত: {pdf_path}'), 1)
+                open_pdf = QPushButton('PDF খুলুন')
+                open_pdf.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf_path))))
+                pdf_row.addWidget(open_pdf)
+                lay.addLayout(pdf_row)
+            except Exception as exc:
+                logger.exception('Could not auto-save receipt PDF')
+                info(self, 'PDF তৈরি হয়নি', str(exc))
             row = QHBoxLayout()
             pv = QPushButton('প্রিন্ট প্রিভিউ')
             pv.clicked.connect(lambda: self.preview_receipt(r))
