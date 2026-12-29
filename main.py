@@ -48,6 +48,8 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY AUTOINCREMENT, student_code TEXT UNIQUE, name TEXT NOT NULL, class_name TEXT DEFAULT '', shift TEXT DEFAULT '', batch TEXT DEFAULT '', roll TEXT DEFAULT '', guardian TEXT DEFAULT '', phone TEXT DEFAULT '', whatsapp TEXT DEFAULT '', monthly_fee REAL NOT NULL DEFAULT 0, address TEXT DEFAULT '', photo_path TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL, deleted_student_code TEXT DEFAULT NULL);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, receipt_no TEXT UNIQUE, student_id INTEGER NOT NULL, fee_type TEXT NOT NULL, fee_month TEXT DEFAULT '', amount REAL NOT NULL, payment_date TEXT NOT NULL, method TEXT DEFAULT 'নগদ', note TEXT DEFAULT '', deleted_at TEXT DEFAULT NULL, FOREIGN KEY(student_id) REFERENCES students(id));
 CREATE TABLE IF NOT EXISTS payment_allocations(id INTEGER PRIMARY KEY AUTOINCREMENT,payment_id INTEGER NOT NULL,fee_month TEXT NOT NULL,amount REAL NOT NULL CHECK(amount>0),FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE,UNIQUE(payment_id,fee_month));
+CREATE TABLE IF NOT EXISTS payment_items(id INTEGER PRIMARY KEY AUTOINCREMENT,payment_id INTEGER NOT NULL,fee_type TEXT NOT NULL,fee_month TEXT DEFAULT '',amount REAL NOT NULL CHECK(amount>0),FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_payment_items_payment ON payment_items(payment_id);
 CREATE TABLE IF NOT EXISTS attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, attendance_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'উপস্থিত', note TEXT DEFAULT '', created_at TEXT NOT NULL, UNIQUE(student_id,attendance_date), FOREIGN KEY(student_id) REFERENCES students(id));
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(attendance_date);
 CREATE INDEX IF NOT EXISTS idx_students_active_deleted ON students(active,deleted_at);
@@ -230,7 +232,7 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('theme_mode','system')")
         # Queue a cloud backup after meaningful data changes. Cloud bookkeeping
         # settings are excluded so backup-status writes cannot trigger an endless loop.
-        for table in ('students', 'payments', 'payment_allocations', 'attendance'):
+        for table in ('students', 'payments', 'payment_allocations', 'payment_items', 'attendance'):
             for operation in ('INSERT', 'UPDATE', 'DELETE'):
                 trigger = f"ccms_cloud_dirty_{table}_{operation.lower()}"
                 c.execute(f"""
@@ -717,72 +719,124 @@ class StudentDialog(QDialog):
         super().accept()
 
 class PaymentDialog(QDialog):
+    FEE_CATEGORIES = ['ভর্তি ফি', 'মাসিক বেতন', 'বকেয়া', 'পরীক্ষার ফি', 'অন্যান্য ফি']
+
     def __init__(self, parent, students, selected_student=None, month=None, preset_amount=None):
         super().__init__(parent)
-        self.setWindowTitle('ফি জমা নিন')
-        self.setMinimumWidth(430)
-        f = QFormLayout(self)
+        self.setWindowTitle('একাধিক খাতে ফি জমা নিন')
+        self.resize(720, 570)
+        self.setMinimumSize(620, 500)
+        root = QVBoxLayout(self)
+        form = QFormLayout()
         self.student = QComboBox()
         self.student.setEditable(True)
         self.student.setInsertPolicy(QComboBox.NoInsert)
         self.student.setMaxVisibleItems(12)
         self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
-        for s in students:
+        for st in students:
             display = (
-                f"{s['name']} | শ্রেণি: {s['class_name'] or '—'} | শিফট: {s['shift'] or '—'} | "
-                f"ব্যাচ: {s['batch'] or '—'} | রোল: {s['roll'] or '—'} | "
-                f"পিতা: {s['father_name'] or s['guardian'] or '—'} | মাতা: {s['mother_name'] or '—'} | "
-                f"মোবাইল: {s['phone'] or '—'} | ID: {s['student_code'] or s['id']}"
+                f"{st['name']} | শ্রেণি: {st['class_name'] or '—'} | শিফট: {st['shift'] or '—'} | "
+                f"ব্যাচ: {st['batch'] or '—'} | রোল: {st['roll'] or '—'} | "
+                f"পিতা: {st['father_name'] or st['guardian'] or '—'} | মাতা: {st['mother_name'] or '—'} | "
+                f"মোবাইল: {st['phone'] or '—'} | ID: {st['student_code'] or st['id']}"
             )
-            self.student.addItem(display, s['id'])
-        student_completer = QCompleter(self.student.model(), self.student)
-        student_completer.setCaseSensitivity(Qt.CaseInsensitive)
-        student_completer.setFilterMode(Qt.MatchContains)
-        student_completer.setCompletionMode(QCompleter.PopupCompletion)
-        self.student.setCompleter(student_completer)
-        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, রোল, বাবা-মা, মোবাইল বা ID লিখে খুঁজুন')
-        self.kind = QComboBox()
-        self.kind.addItems(['মাসিক বেতন', 'ভর্তি ফি', 'পরীক্ষার ফি', 'অন্যান্য ফি'])
-        self.month = QLineEdit(month or date.today().strftime('%Y-%m'))
-        self.amount = QDoubleSpinBox()
-        self.amount.setMaximum(10000000)
-        self.amount.setSuffix(' টাকা')
+            self.student.addItem(display, st['id'])
+        completer = QCompleter(self.student.model(), self.student)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchContains)
+        completer.setCompletionMode(QCompleter.PopupCompletion)
+        self.student.setCompleter(completer)
+        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, শিফট, ব্যাচ, রোল বা মোবাইল দিয়ে খুঁজুন')
+        form.addRow('শিক্ষার্থী', self.student)
+        root.addLayout(form)
+
+        root.addWidget(QLabel('যে যে খাতে টাকা নেওয়া হচ্ছে, শুধু সেই খাতের পরিমাণ লিখুন।'))
+        self.items_table = QTableWidget(len(self.FEE_CATEGORIES), 3)
+        self.items_table.setHorizontalHeaderLabels(['ফি-এর খাত', 'মাস (প্রযোজ্য হলে)', 'পরিমাণ (৳)'])
+        self.items_table.verticalHeader().setVisible(False)
+        self.items_table.setAlternatingRowColors(True)
+        self.items_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.items_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.items_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.items_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.items_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.month_inputs = {}
+        self.amount_inputs = {}
+        default_month = month or date.today().strftime('%Y-%m')
+        for row, category in enumerate(self.FEE_CATEGORIES):
+            self.items_table.setItem(row, 0, QTableWidgetItem(category))
+            month_input = QLineEdit(default_month if category == 'মাসিক বেতন' else '')
+            month_input.setPlaceholderText('YYYY-MM')
+            month_input.setMaximumWidth(125)
+            amount_input = QDoubleSpinBox()
+            amount_input.setMaximum(10000000)
+            amount_input.setDecimals(2)
+            amount_input.setSuffix(' টাকা')
+            amount_input.setMinimumWidth(145)
+            self.items_table.setCellWidget(row, 1, month_input)
+            self.items_table.setCellWidget(row, 2, amount_input)
+            self.month_inputs[category] = month_input
+            self.amount_inputs[category] = amount_input
+        root.addWidget(self.items_table, 1)
+
         if selected_student is not None:
             idx = self.student.findData(selected_student)
             if idx >= 0:
                 self.student.setCurrentIndex(idx)
             chosen = next((x for x in students if x['id'] == selected_student), None)
             if chosen:
-                self.amount.setValue(float(preset_amount if preset_amount is not None else (chosen['monthly_fee'] or 0)))
+                self.amount_inputs['মাসিক বেতন'].setValue(
+                    float(preset_amount if preset_amount is not None else (chosen['monthly_fee'] or 0))
+                )
         self.when = QDateEdit()
         self.when.setCalendarPopup(True)
         self.when.setDate(date.today())
         self.method = QComboBox()
         self.method.addItems(['নগদ', 'বিকাশ', 'নগদ (মোবাইল)', 'রকেট', 'ব্যাংক', 'অন্যান্য'])
         self.note = QLineEdit()
-        for l, w in [
-            ('শিক্ষার্থী', self.student), ('ফি-এর ধরন', self.kind), ('মাস (YYYY-MM)', self.month),
-            ('টাকার পরিমাণ', self.amount), ('তারিখ', self.when), ('পরিশোধ পদ্ধতি', self.method), ('নোট', self.note)
-        ]:
-            f.addRow(l, w)
-        row = QHBoxLayout()
-        a = QPushButton('জমা নিশ্চিত')
-        a.setObjectName('primary')
-        b = QPushButton('বাতিল')
-        a.clicked.connect(self.accept)
-        b.clicked.connect(self.reject)
-        row.addWidget(b)
-        row.addWidget(a)
-        f.addRow(row)
+        self.note.setPlaceholderText('প্রয়োজনে অতিরিক্ত তথ্য')
+        bottom = QFormLayout()
+        bottom.addRow('তারিখ', self.when)
+        bottom.addRow('পরিশোধ পদ্ধতি', self.method)
+        bottom.addRow('নোট', self.note)
+        root.addLayout(bottom)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = QPushButton('বাতিল')
+        save = QPushButton('জমা নিশ্চিত')
+        save.setObjectName('primary')
+        cancel.clicked.connect(self.reject)
+        save.clicked.connect(self.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(save)
+        root.addLayout(buttons)
+
+    def items(self):
+        result = []
+        for category in self.FEE_CATEGORIES:
+            amount = self.amount_inputs[category].value()
+            if amount <= 0:
+                continue
+            fee_month = self.month_inputs[category].text().strip()
+            result.append({'fee_type': category, 'fee_month': fee_month, 'amount': amount})
+        return result
 
     def accept(self):
-        m = self.month.text().strip()
-        if not self.student.currentData() or self.amount.value() <= 0:
-            info(self, 'তথ্য প্রয়োজন', 'শিক্ষার্থী নির্বাচন এবং সঠিক টাকার পরিমাণ লিখুন।')
+        if not self.student.currentData():
+            info(self, 'তথ্য প্রয়োজন', 'একজন শিক্ষার্থী নির্বাচন করুন।')
             return
-        if m and not MONTH_RE.match(m):
-            info(self, 'ভুল মাস', 'মাস YYYY-MM ফরম্যাটে লিখুন (যেমন: 2026-12)।')
+        items = self.items()
+        if not items:
+            info(self, 'তথ্য প্রয়োজন', 'কমপক্ষে একটি ফি খাতে টাকার পরিমাণ লিখুন।')
             return
+        for item in items:
+            if item['fee_month'] and not MONTH_RE.match(item['fee_month']):
+                info(self, 'ভুল মাস', f"{item['fee_type']} খাতের মাস YYYY-MM ফরম্যাটে লিখুন।")
+                return
+            if item['fee_type'] == 'মাসিক বেতন' and not item['fee_month']:
+                info(self, 'তথ্য প্রয়োজন', 'মাসিক বেতনের জন্য মাস নির্বাচন করুন।')
+                return
         super().accept()
 
 class StudentProfileDialog(QDialog):
@@ -1554,7 +1608,9 @@ class MainWindow(QMainWindow):
 
     def collect_payment(self, selected_student=None, month=None, preset_amount=None):
         with connect() as c:
-            students = c.execute('select * from students where deleted_at is null and active=1 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE').fetchall()
+            students = c.execute(
+                "select * from students where deleted_at is null and active=1 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE"
+            ).fetchall()
         if not students:
             info(self, 'শিক্ষার্থী নেই', 'ফি জমা নেওয়ার আগে শিক্ষার্থী যোগ করুন।')
             return
@@ -1562,24 +1618,34 @@ class MainWindow(QMainWindow):
         if d.exec():
             sid = d.student.currentData()
             dt = d.when.date().toString('yyyy-MM-dd')
-            fee_month = d.month.text().strip()
-            amount = d.amount.value()
-            kind = d.kind.currentText()
+            items = d.items()
+            total = sum(item['amount'] for item in items)
             method = d.method.currentText()
             note = d.note.text().strip()
+            kind = items[0]['fee_type'] if len(items) == 1 else 'একাধিক ফি'
+            fee_month = items[0]['fee_month'] if len(items) == 1 else ''
             try:
                 with connect() as c:
                     seq = c.execute('select coalesce(max(id),0)+1 from payments').fetchone()[0]
-                    receipt = f'রসিদ-{date.today():%Y%m}-{seq:04d}'
+                    receipt = f"রসিদ-{dt[:7]}-{seq:04d}"
                     cur = c.execute(
                         'insert into payments(receipt_no,student_id,fee_type,fee_month,amount,payment_date,method,note) values(?,?,?,?,?,?,?,?)',
-                        (receipt, sid, kind, fee_month, amount, dt, method, note)
+                        (receipt, sid, kind, fee_month, total, dt, method, note)
                     )
+                    payment_id = cur.lastrowid
+                    for item in items:
+                        c.execute(
+                            'insert into payment_items(payment_id,fee_type,fee_month,amount) values(?,?,?,?)',
+                            (payment_id, item['fee_type'], item['fee_month'], item['amount'])
+                        )
+                        if item['fee_type'] in ('মাসিক বেতন', 'বকেয়া') and item['fee_month']:
+                            c.execute(
+                                'insert into payment_allocations(payment_id,fee_month,amount) values(?,?,?) '
+                                'on conflict(payment_id,fee_month) do update set amount=amount+excluded.amount',
+                                (payment_id, item['fee_month'], item['amount'])
+                            )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                              ('PAYMENT_RECEIVED', f'{receipt} | {money(amount)} টাকা | Student ID: {sid}', datetime.now().isoformat(timespec='seconds')))
-                    if kind == 'মাসিক বেতন' and fee_month:
-                        c.execute('insert or ignore into payment_allocations(payment_id,fee_month,amount) values(?,?,?)',
-                                  (cur.lastrowid, fee_month, amount))
+                              ('PAYMENT_RECEIVED', f'{receipt} | {money(total)} টাকা | {len(items)}টি ফি খাত | Student ID: {sid}', datetime.now().isoformat(timespec='seconds')))
             except sqlite3.IntegrityError as e:
                 info(self, 'সমস্যা', f'রসিদ তৈরি করা যায়নি: {e}')
                 return
