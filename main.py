@@ -1901,7 +1901,7 @@ class MainWindow(QMainWindow):
             f"• রসিদ নম্বর: {r['receipt_no']}\n"
             f"• শিক্ষার্থীর নাম: {r['name']}\n"
             f"• ফি-এর ধরন: {fee_type}\n"
-            + (''.join(f"  - {item['fee_type']} ({item['fee_month'] or '—'}): ৳ {money(item['amount'])}\\n" for item in fee_items) if fee_items else '')
+            + (''.join(f"  - {item['fee_type']} ({item['fee_month'] or '—'}): ৳ {money(item['amount'])}\n" for item in fee_items) if fee_items else '')
             + f"• জমাকৃত পরিমাণ: ৳ {money(r['amount'])}\n"
             f"• জমার তারিখ: {r['payment_date']}\n\n"
             f"অনুগ্রহ করে ভবিষ্যৎ প্রয়োজনে রসিদ নম্বরটি সংরক্ষণ করুন। পেমেন্ট-সংক্রান্ত কোনো তথ্যের জন্য প্রতিষ্ঠানের সঙ্গে যোগাযোগ করতে পারেন।\n\n"
@@ -1973,8 +1973,8 @@ class MainWindow(QMainWindow):
                 data = []
                 for st in ss:
                     paid = c.execute(
-                        "select coalesce(sum(a.amount),0) from payment_allocations a join payments p on p.id=a.payment_id where p.student_id=? and p.deleted_at is null and a.fee_month=?",
-                        (st['id'], m)
+                        "select coalesce(sum(a.amount),0) + coalesce((select sum(p2.amount) from payments p2 where p2.student_id=? and p2.deleted_at is null and p2.fee_type='মাসিক বেতন' and p2.fee_month='' and substr(p2.payment_date,1,7)=?),0) from payment_allocations a join payments p on p.id=a.payment_id where p.student_id=? and p.deleted_at is null and a.fee_month=?",
+                        (st['id'], m, st['id'], m)
                     ).fetchone()[0]
                     due = max(0, float(st['monthly_fee']) - float(paid))
                     data.append((st['id'], st['student_code'] or st['id'], st['name'], st['class_name'], st['shift'], st['batch'], money(st['monthly_fee']), money(paid), money(due), due))
@@ -1982,10 +1982,10 @@ class MainWindow(QMainWindow):
             total_due = 0
             owing = 0
             for i, row in enumerate(data):
-                for j, val in enumerate(row[:7]):
+                for j, val in enumerate(row[:9]):
                     t.setItem(i, j, QTableWidgetItem(str(val)))
-                total_due += row[7]
-                if row[7] > 0:
+                total_due += row[9]
+                if row[9] > 0:
                     owing += 1
             summary.setText(f'{m} মাসের মোট সম্ভাব্য বকেয়া: ৳ {money(total_due)}  •  বকেয়া শিক্ষার্থী: {owing} জন')
 
