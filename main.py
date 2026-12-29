@@ -218,6 +218,8 @@ def init_db():
             c.execute("ALTER TABLE students ADD COLUMN mother_name TEXT DEFAULT ''")
         if 'shift' not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN shift TEXT DEFAULT ''")
+        c.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at,description) VALUES(?,?,?)",
+                  ('5.1.8', datetime.now().isoformat(timespec='seconds'), 'Add separate student shift field; preserve existing class and batch data'))
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
@@ -727,7 +729,8 @@ class PaymentDialog(QDialog):
         self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
         for s in students:
             display = (
-                f"{s['name']} | শ্রেণি: {s['class_name'] or '—'} | রোল: {s['roll'] or '—'} | "
+                f"{s['name']} | শ্রেণি: {s['class_name'] or '—'} | শিফট: {s['shift'] or '—'} | "
+                f"ব্যাচ: {s['batch'] or '—'} | রোল: {s['roll'] or '—'} | "
                 f"পিতা: {s['father_name'] or s['guardian'] or '—'} | মাতা: {s['mother_name'] or '—'} | "
                 f"মোবাইল: {s['phone'] or '—'} | ID: {s['student_code'] or s['id']}"
             )
@@ -1957,7 +1960,7 @@ class MainWindow(QMainWindow):
         top.addStretch()
         top.addWidget(saveb)
         p.layout().addLayout(top)
-        self.att_table = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'শিক্ষার্থীর নাম', 'শ্রেণি', 'উপস্থিতির অবস্থা'])
+        self.att_table = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'শিক্ষার্থীর নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'উপস্থিতির অবস্থা'])
         self.att_table.setColumnHidden(0, True)
         p.layout().addWidget(self.att_table, 1)
         report_head = QLabel('মাসিক উপস্থিতির সারাংশ')
@@ -1974,25 +1977,25 @@ class MainWindow(QMainWindow):
         report_row.addWidget(reportb)
         report_row.addWidget(self.att_summary, 1)
         p.layout().addLayout(report_row)
-        self.att_report = self.table(['শিক্ষার্থী', 'শ্রেণি', 'উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
+        self.att_report = self.table(['শিক্ষার্থী', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
         p.layout().addWidget(self.att_report)
 
         def load_day():
             day = self.att_date.date().toString('yyyy-MM-dd')
             with connect() as c:
                 rows = c.execute(
-                    "select s.id,s.student_code,s.name,s.class_name,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
+                    "select s.id,s.student_code,s.name,s.class_name,s.shift,s.batch,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (day,)
                 ).fetchall()
             self.att_table.setRowCount(len(rows))
             self.att_status_widgets = []
             for i, r in enumerate(rows):
-                for j, key in enumerate(('id', 'student_code', 'name', 'class_name')):
+                for j, key in enumerate(('id', 'student_code', 'name', 'class_name', 'shift', 'batch')):
                     self.att_table.setItem(i, j, QTableWidgetItem(str(r[key] or '')))
                 combo = QComboBox()
                 combo.addItems(['উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
                 combo.setCurrentText(r['status'] or 'উপস্থিত')
-                self.att_table.setCellWidget(i, 4, combo)
+                self.att_table.setCellWidget(i, 6, combo)
                 self.att_status_widgets.append((r['id'], combo))
 
         def save_day():
@@ -2019,11 +2022,11 @@ class MainWindow(QMainWindow):
                 return
             with connect() as c:
                 rows = c.execute(
-                    "select s.name,s.class_name,sum(case when a.status='উপস্থিত' then 1 else 0 end) present,sum(case when a.status='অনুপস্থিত' then 1 else 0 end) absent,sum(case when a.status='ছুটি' then 1 else 0 end) leave_count "
+                    "select s.name,s.class_name,s.shift,s.batch,sum(case when a.status='উপস্থিত' then 1 else 0 end) present,sum(case when a.status='অনুপস্থিত' then 1 else 0 end) absent,sum(case when a.status='ছুটি' then 1 else 0 end) leave_count "
                     "from students s left join attendance a on a.student_id=s.id and substr(a.attendance_date,1,7)=? where s.deleted_at is null and s.active=1 group by s.id order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (m,)
                 ).fetchall()
-            self.fill_table(self.att_report, rows, ['name', 'class_name', 'present', 'absent', 'leave_count'])
+            self.fill_table(self.att_report, rows, ['name', 'class_name', 'shift', 'batch', 'present', 'absent', 'leave_count'])
             totals = [sum(int(r[k] or 0) for r in rows) for k in ('present', 'absent', 'leave_count')]
             self.att_summary.setText(f'উপস্থিত {totals[0]}  •  অনুপস্থিত {totals[1]}  •  ছুটি {totals[2]}')
 
@@ -2602,7 +2605,7 @@ class MainWindow(QMainWindow):
                 wb = Workbook()
                 ws = wb.active
                 ws.title = 'শিক্ষার্থী'
-                ws.append(['কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
+                ws.append(['কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
                 for r in students:
                     ws.append(list(r))
                 wp = wb.create_sheet('লেনদেন')
@@ -2612,9 +2615,9 @@ class MainWindow(QMainWindow):
                 wb.save(path)
             else:
                 doc = QTextDocument()
-                parts = ['<h1>CCMS — ডেটা রিপোর্ট</h1><h2>শিক্ষার্থী</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>কোড</th><th>নাম</th><th>শ্রেণি</th><th>মোবাইল</th><th>মাসিক বেতন</th></tr>']
+                parts = ['<h1>CCMS — ডেটা রিপোর্ট</h1><h2>শিক্ষার্থী</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>কোড</th><th>নাম</th><th>শ্রেণি</th><th>শিফট</th><th>ব্যাচ</th><th>রোল</th><th>মোবাইল</th><th>মাসিক বেতন</th></tr>']
                 for r in students:
-                    parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['student_code'], r['name'], r['class_name'], r['phone'], money(r['monthly_fee'])]) + '</tr>')
+                    parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['student_code'], r['name'], r['class_name'], r['shift'], r['batch'], r['roll'], r['phone'], money(r['monthly_fee'])]) + '</tr>')
                 parts.append('</table><h2>লেনদেন</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>রসিদ</th><th>শিক্ষার্থী</th><th>ফি</th><th>টাকা</th><th>তারিখ</th></tr>')
                 for r in payments:
                     parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['receipt_no'], r['name'], r['fee_type'], money(r['amount']), r['payment_date']]) + '</tr>')
