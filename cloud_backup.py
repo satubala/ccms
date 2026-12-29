@@ -139,7 +139,7 @@ def _backup_file_id(service, folder_id: str):
     return files[0]["id"] if files else None
 
 
-def _make_archive(db_path: Path, photo_dir: Path, archive_path: Path) -> None:
+def _make_archive(db_path: Path, photo_dir: Path, archive_path: Path, receipt_dir: Path | None = None) -> None:
     db_path = Path(db_path)
     if not db_path.exists():
         raise FileNotFoundError(f"CCMS database not found: {db_path}")
@@ -164,6 +164,7 @@ def _make_archive(db_path: Path, photo_dir: Path, archive_path: Path) -> None:
             "created_at": datetime.now(timezone.utc).isoformat(),
             "database": "database/ccms.db",
             "photos_directory": "student_photos/",
+            "receipts_directory": "receipts/",
         }
         with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.write(snapshot, "database/ccms.db")
@@ -175,16 +176,21 @@ def _make_archive(db_path: Path, photo_dir: Path, archive_path: Path) -> None:
                             file_path,
                             "student_photos/" + file_path.relative_to(photo_dir).as_posix(),
                         )
+            if receipt_dir is not None and Path(receipt_dir).exists():
+                receipt_dir = Path(receipt_dir)
+                for file_path in receipt_dir.rglob("*"):
+                    if file_path.is_file():
+                        archive.write(file_path, "receipts/" + file_path.relative_to(receipt_dir).as_posix())
     finally:
         snapshot.unlink(missing_ok=True)
 
 
-def upload_latest_backup(db_path: Path, photo_dir: Path) -> dict:
+def upload_latest_backup(db_path: Path, photo_dir: Path, receipt_dir: Path | None = None) -> dict:
     service = _service(interactive=False)
     folder_id = _folder_id(service)
     with tempfile.TemporaryDirectory(prefix="ccms_cloud_backup_") as tmp_dir:
         archive_path = Path(tmp_dir) / BACKUP_FILE_NAME
-        _make_archive(Path(db_path), Path(photo_dir), archive_path)
+        _make_archive(Path(db_path), Path(photo_dir), archive_path, receipt_dir)
         existing_id = _backup_file_id(service, folder_id)
         # Upload from an in-memory stream rather than a file handle. The
         # Google API resumable uploader can retain its stream between chunks;
@@ -239,8 +245,9 @@ def restore_backup_archive(
     db_path: Path,
     photo_dir: Path,
     verify_database_file,
+    receipt_dir: Path | None = None,
 ) -> None:
-    """Validate a Drive backup fully before replacing local database/photos."""
+    """Validate a Drive backup fully before replacing local database/photos/receipts."""
     archive_path = Path(archive_path)
     db_path = Path(db_path)
     photo_dir = Path(photo_dir)
@@ -248,12 +255,15 @@ def restore_backup_archive(
     stage = app_dir / "cloud_restore_staging"
     staged_db = stage / "database" / "ccms.db"
     staged_photos = stage / "student_photos"
+    staged_receipts = stage / "receipts"
     stage.mkdir(parents=True, exist_ok=True)
     staged_db.parent.mkdir(parents=True, exist_ok=True)
     staged_photos.mkdir(parents=True, exist_ok=True)
+    staged_receipts.mkdir(parents=True, exist_ok=True)
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             names = set(archive.namelist())
+            has_receipts = any(name.startswith("receipts/") for name in names)
             if "database/ccms.db" not in names or "manifest.json" not in names:
                 raise ValueError("The Drive backup is missing its database or manifest.")
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
@@ -269,6 +279,8 @@ def restore_backup_archive(
             archive.extract("database/ccms.db", stage)
             for member in archive.infolist():
                 if member.filename.startswith("student_photos/") and not member.is_dir():
+                    archive.extract(member, stage)
+                elif member.filename.startswith("receipts/") and not member.is_dir():
                     archive.extract(member, stage)
         if verify_database_file(staged_db) != "ok":
             raise ValueError("The downloaded database failed its integrity check.")
@@ -297,5 +309,11 @@ def restore_backup_archive(
             if photo_dir.exists():
                 os.replace(photo_dir, old_photos)
             os.replace(staged_photos, photo_dir)
+        if receipt_dir is not None and has_receipts:
+            receipt_dir = Path(receipt_dir)
+            old_receipts = app_dir / ("receipts_pre_cloud_restore_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
+            if receipt_dir.exists():
+                os.replace(receipt_dir, old_receipts)
+            os.replace(staged_receipts, receipt_dir)
     finally:
         shutil.rmtree(stage, ignore_errors=True)

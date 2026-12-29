@@ -18,13 +18,22 @@ class ReleaseSanityTests(unittest.TestCase):
         cls.source = SOURCE.read_text(encoding="utf-8")
         cls.tree = ast.parse(cls.source)
 
-    def test_version_is_516(self):
+    def test_version_is_518(self):
         match = re.search(r"^APP_VERSION\s*=\s*['\"]([^'\"]+)", self.source, re.M)
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "5.1.6")
+        self.assertEqual(match.group(1), "5.1.8")
 
     def test_source_parses(self):
         compile(self.tree, str(SOURCE), "exec")
+
+    def test_student_shift_and_payment_items_schema(self):
+        self.assertIn("shift TEXT DEFAULT ''", self.source)
+        self.assertIn("CREATE TABLE IF NOT EXISTS payment_items", self.source)
+        self.assertIn("def amount_in_words_bengali", self.source)
+
+    def test_amount_in_words_bengali(self):
+        self.assertEqual(main.amount_in_words_bengali(0), "শূন্য টাকা মাত্র")
+        self.assertEqual(main.amount_in_words_bengali(1250), "এক হাজার দুইশ পঞ্চাশ টাকা মাত্র")
 
     def test_receipt_branding_and_optional_center_identity_fields(self):
         self.assertIn("PAID", self.source)
@@ -51,7 +60,7 @@ class ReleaseSanityTests(unittest.TestCase):
                 )
             }
             self.assertTrue({"students", "payments", "attendance",
-                             "payment_allocations", "settings",
+                             "payment_allocations", "payment_items", "settings",
                              "schema_migrations", "audit_events"}.issubset(tables))
         finally:
             connection.close()
@@ -186,6 +195,32 @@ class CoreWorkflowDatabaseTests(unittest.TestCase):
             (payment_id,)
         ).fetchone()
         self.assertEqual(row, ("TEST-RECEIPT-001", 1200.0, "2026-01", 1200.0))
+
+    def test_one_payment_can_store_multiple_fee_items(self):
+        student_id = self.add_sample_student()
+        payment = self.connection.execute(
+            """INSERT INTO payments
+               (receipt_no, student_id, fee_type, amount, payment_date)
+               VALUES (?, ?, ?, ?, ?)""",
+            ("TEST-MULTI-001", student_id, "একাধিক ফি", 1800, "2026-01-05")
+        )
+        payment_id = payment.lastrowid
+        self.connection.executemany(
+            """INSERT INTO payment_items(payment_id, fee_type, fee_month, amount)
+               VALUES (?, ?, ?, ?)""",
+            [
+                (payment_id, "মাসিক বেতন", "2026-01", 1200),
+                (payment_id, "পরীক্ষার ফি", "", 600),
+            ]
+        )
+        rows = self.connection.execute(
+            "SELECT fee_type, fee_month, amount FROM payment_items WHERE payment_id=? ORDER BY id",
+            (payment_id,)
+        ).fetchall()
+        self.assertEqual(rows, [
+            ("মাসিক বেতন", "2026-01", 1200.0),
+            ("পরীক্ষার ফি", "", 600.0),
+        ])
 
     def test_payment_for_unknown_student_is_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):

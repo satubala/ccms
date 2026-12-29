@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CCMS Ultimate 5.1.5 — next-generation management and diagnostics release."""
+"""CCMS Ultimate 5.1.8 — class, shift, batch and itemized fee receipts."""
 import os, sys, sqlite3, shutil, urllib.parse, html, csv, zipfile, hashlib, secrets, hmac, json, re, traceback, logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 APP_NAME = 'Coaching Center Management Software'
 APP_SHORT = 'CCMS'
-APP_VERSION = '5.1.6'
+APP_VERSION = '5.1.8'
 ASSET_DIR = Path(__file__).resolve().parent / 'assets'
 LOGO_PATH = ASSET_DIR / 'ccms_logo.png'
 PUBLISHER = 'Satu Kumar Bala'
@@ -30,9 +30,11 @@ BACKUP_DIR = APP_DIR / 'backups'
 LOG_DIR = APP_DIR / 'logs'
 LOG_PATH = LOG_DIR / 'ccms.log'
 PHOTO_DIR = APP_DIR / 'student_photos'
+RECEIPT_DIR = APP_DIR / 'receipts'
 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Rotating diagnostics stay in the per-user application-data directory.
 logger = logging.getLogger('ccms')
@@ -45,9 +47,11 @@ if not logger.handlers:
 MONTH_RE = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 
 SCHEMA = '''
-CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY AUTOINCREMENT, student_code TEXT UNIQUE, name TEXT NOT NULL, class_name TEXT DEFAULT '', batch TEXT DEFAULT '', roll TEXT DEFAULT '', guardian TEXT DEFAULT '', phone TEXT DEFAULT '', whatsapp TEXT DEFAULT '', monthly_fee REAL NOT NULL DEFAULT 0, address TEXT DEFAULT '', photo_path TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL, deleted_student_code TEXT DEFAULT NULL);
+CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY AUTOINCREMENT, student_code TEXT UNIQUE, name TEXT NOT NULL, class_name TEXT DEFAULT '', shift TEXT DEFAULT '', batch TEXT DEFAULT '', roll TEXT DEFAULT '', guardian TEXT DEFAULT '', phone TEXT DEFAULT '', whatsapp TEXT DEFAULT '', monthly_fee REAL NOT NULL DEFAULT 0, address TEXT DEFAULT '', photo_path TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL, deleted_student_code TEXT DEFAULT NULL);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, receipt_no TEXT UNIQUE, student_id INTEGER NOT NULL, fee_type TEXT NOT NULL, fee_month TEXT DEFAULT '', amount REAL NOT NULL, payment_date TEXT NOT NULL, method TEXT DEFAULT 'নগদ', note TEXT DEFAULT '', deleted_at TEXT DEFAULT NULL, FOREIGN KEY(student_id) REFERENCES students(id));
 CREATE TABLE IF NOT EXISTS payment_allocations(id INTEGER PRIMARY KEY AUTOINCREMENT,payment_id INTEGER NOT NULL,fee_month TEXT NOT NULL,amount REAL NOT NULL CHECK(amount>0),FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE,UNIQUE(payment_id,fee_month));
+CREATE TABLE IF NOT EXISTS payment_items(id INTEGER PRIMARY KEY AUTOINCREMENT,payment_id INTEGER NOT NULL,fee_type TEXT NOT NULL,fee_month TEXT DEFAULT '',amount REAL NOT NULL CHECK(amount>0),FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_payment_items_payment ON payment_items(payment_id);
 CREATE TABLE IF NOT EXISTS attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, attendance_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'উপস্থিত', note TEXT DEFAULT '', created_at TEXT NOT NULL, UNIQUE(student_id,attendance_date), FOREIGN KEY(student_id) REFERENCES students(id));
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(attendance_date);
 CREATE INDEX IF NOT EXISTS idx_students_active_deleted ON students(active,deleted_at);
@@ -202,6 +206,9 @@ def init_db():
     with connect() as c:
         c.execute('PRAGMA journal_mode=WAL')
         c.executescript(SCHEMA)
+        c.execute("INSERT INTO payment_items(payment_id,fee_type,fee_month,amount) "
+                  "SELECT p.id,p.fee_type,p.fee_month,p.amount FROM payments p "
+                  "WHERE NOT EXISTS (SELECT 1 FROM payment_items i WHERE i.payment_id=p.id)")
         for table in ('students', 'payments'):
             cols = {r['name'] for r in c.execute(f'PRAGMA table_info({table})')}
             if 'deleted_at' not in cols:
@@ -216,6 +223,10 @@ def init_db():
             c.execute("ALTER TABLE students ADD COLUMN father_name TEXT DEFAULT ''")
         if 'mother_name' not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN mother_name TEXT DEFAULT ''")
+        if 'shift' not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN shift TEXT DEFAULT ''")
+        c.execute("INSERT OR IGNORE INTO schema_migrations(version,applied_at,description) VALUES(?,?,?)",
+                  ('5.1.8', datetime.now().isoformat(timespec='seconds'), 'Add student shift, itemized fee records and two-copy receipts; preserve existing data'))
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
@@ -226,7 +237,7 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('theme_mode','system')")
         # Queue a cloud backup after meaningful data changes. Cloud bookkeeping
         # settings are excluded so backup-status writes cannot trigger an endless loop.
-        for table in ('students', 'payments', 'payment_allocations', 'attendance'):
+        for table in ('students', 'payments', 'payment_allocations', 'payment_items', 'attendance'):
             for operation in ('INSERT', 'UPDATE', 'DELETE'):
                 trigger = f"ccms_cloud_dirty_{table}_{operation.lower()}"
                 c.execute(f"""
@@ -403,6 +414,33 @@ def verify_database_file(path):
 
 def money(v):
     return f'{float(v or 0):,.0f}'
+
+def amount_in_words_bengali(value):
+    ones = ['শূন্য', 'এক', 'দুই', 'তিন', 'চার', 'পাঁচ', 'ছয়', 'সাত', 'আট', 'নয়',
+            'দশ', 'এগারো', 'বারো', 'তেরো', 'চৌদ্দ', 'পনেরো', 'ষোলো', 'সতেরো', 'আঠারো', 'উনিশ']
+    tens = {2: 'বিশ', 3: 'ত্রিশ', 4: 'চল্লিশ', 5: 'পঞ্চাশ', 6: 'ষাট', 7: 'সত্তর', 8: 'আশি', 9: 'নব্বই'}
+
+    def under_hundred(n):
+        if n < 20:
+            return ones[n]
+        return tens[n // 10] + ((' ' + ones[n % 10]) if n % 10 else '')
+
+    def under_thousand(n):
+        if n < 100:
+            return under_hundred(n)
+        return ones[n // 100] + 'শ' + ((' ' + under_hundred(n % 100)) if n % 100 else '')
+
+    n = max(0, int(round(float(value or 0))))
+    if n == 0:
+        return 'শূন্য টাকা মাত্র'
+    parts = []
+    for divisor, label in ((10000000, 'কোটি'), (100000, 'লক্ষ'), (1000, 'হাজার')):
+        chunk, n = divmod(n, divisor)
+        if chunk:
+            parts.append(under_thousand(chunk) + ' ' + label)
+    if n:
+        parts.append(under_thousand(n))
+    return ' '.join(parts) + ' টাকা মাত্র'
 
 def resolve_photo(path):
     if not path:
@@ -596,6 +634,7 @@ class StudentDialog(QDialog):
         self.name = QLineEdit()
         self.code = QLineEdit()
         self.cls = QLineEdit()
+        self.shift = QLineEdit()
         self.batch = QLineEdit()
         self.roll = QLineEdit()
         self.guardian = QLineEdit()
@@ -613,6 +652,7 @@ class StudentDialog(QDialog):
             ('শিক্ষার্থীর নাম *', self.name),
             ('আইডি / কোড', self.code),
             ('শ্রেণি', self.cls),
+            ('শিফট', self.shift),
             ('ব্যাচ', self.batch),
             ('রোল', self.roll),
             ('অভিভাবকের নাম (পুরোনো তথ্য)', self.guardian),
@@ -653,7 +693,7 @@ class StudentDialog(QDialog):
         if record:
             for w, k in [
                 (self.name, 'name'), (self.code, 'student_code'), (self.cls, 'class_name'),
-                (self.batch, 'batch'), (self.roll, 'roll'), (self.guardian, 'guardian'),
+                (self.shift, 'shift'), (self.batch, 'batch'), (self.roll, 'roll'), (self.guardian, 'guardian'),
                 (self.father_name, 'father_name'), (self.mother_name, 'mother_name'),
                 (self.phone, 'phone'), (self.wa, 'whatsapp'), (self.address, 'address')
             ]:
@@ -698,7 +738,7 @@ class StudentDialog(QDialog):
     def values(self):
         return (
             self.code.text().strip() or None, self.name.text().strip(), self.cls.text().strip(),
-            self.batch.text().strip(), self.roll.text().strip(), self.guardian.text().strip(),
+            self.shift.text().strip(), self.batch.text().strip(), self.roll.text().strip(), self.guardian.text().strip(),
             self.father_name.text().strip(), self.mother_name.text().strip(),
             self.phone.text().strip(), self.wa.text().strip(), self.fee.value(),
             self.address.toPlainText().strip(), self.photo_path
@@ -711,71 +751,124 @@ class StudentDialog(QDialog):
         super().accept()
 
 class PaymentDialog(QDialog):
+    FEE_CATEGORIES = ['ভর্তি ফি', 'মাসিক বেতন', 'বকেয়া', 'পরীক্ষার ফি', 'অন্যান্য ফি']
+
     def __init__(self, parent, students, selected_student=None, month=None, preset_amount=None):
         super().__init__(parent)
-        self.setWindowTitle('ফি জমা নিন')
-        self.setMinimumWidth(430)
-        f = QFormLayout(self)
+        self.setWindowTitle('একাধিক খাতে ফি জমা নিন')
+        self.resize(720, 570)
+        self.setMinimumSize(620, 500)
+        root = QVBoxLayout(self)
+        form = QFormLayout()
         self.student = QComboBox()
         self.student.setEditable(True)
         self.student.setInsertPolicy(QComboBox.NoInsert)
         self.student.setMaxVisibleItems(12)
         self.student.addItem('শিক্ষার্থী নির্বাচন করুন', None)
-        for s in students:
+        for st in students:
             display = (
-                f"{s['name']} | শ্রেণি: {s['class_name'] or '—'} | রোল: {s['roll'] or '—'} | "
-                f"পিতা: {s['father_name'] or s['guardian'] or '—'} | মাতা: {s['mother_name'] or '—'} | "
-                f"মোবাইল: {s['phone'] or '—'} | ID: {s['student_code'] or s['id']}"
+                f"{st['name']} | শ্রেণি: {st['class_name'] or '—'} | শিফট: {st['shift'] or '—'} | "
+                f"ব্যাচ: {st['batch'] or '—'} | রোল: {st['roll'] or '—'} | "
+                f"পিতা: {st['father_name'] or st['guardian'] or '—'} | মাতা: {st['mother_name'] or '—'} | "
+                f"মোবাইল: {st['phone'] or '—'} | ID: {st['student_code'] or st['id']}"
             )
-            self.student.addItem(display, s['id'])
-        student_completer = QCompleter(self.student.model(), self.student)
-        student_completer.setCaseSensitivity(Qt.CaseInsensitive)
-        student_completer.setFilterMode(Qt.MatchContains)
-        student_completer.setCompletionMode(QCompleter.PopupCompletion)
-        self.student.setCompleter(student_completer)
-        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, রোল, বাবা-মা, মোবাইল বা ID লিখে খুঁজুন')
-        self.kind = QComboBox()
-        self.kind.addItems(['মাসিক বেতন', 'ভর্তি ফি', 'পরীক্ষার ফি', 'অন্যান্য ফি'])
-        self.month = QLineEdit(month or date.today().strftime('%Y-%m'))
-        self.amount = QDoubleSpinBox()
-        self.amount.setMaximum(10000000)
-        self.amount.setSuffix(' টাকা')
+            self.student.addItem(display, st['id'])
+        completer = QCompleter(self.student.model(), self.student)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchContains)
+        completer.setCompletionMode(QCompleter.PopupCompletion)
+        self.student.setCompleter(completer)
+        self.student.lineEdit().setPlaceholderText('নাম, শ্রেণি, শিফট, ব্যাচ, রোল বা মোবাইল দিয়ে খুঁজুন')
+        form.addRow('শিক্ষার্থী', self.student)
+        root.addLayout(form)
+
+        root.addWidget(QLabel('যে যে খাতে টাকা নেওয়া হচ্ছে, শুধু সেই খাতের পরিমাণ লিখুন।'))
+        self.items_table = QTableWidget(len(self.FEE_CATEGORIES), 3)
+        self.items_table.setHorizontalHeaderLabels(['ফি-এর খাত', 'মাস (প্রযোজ্য হলে)', 'পরিমাণ (৳)'])
+        self.items_table.verticalHeader().setVisible(False)
+        self.items_table.setAlternatingRowColors(True)
+        self.items_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.items_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.items_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.items_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.items_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.month_inputs = {}
+        self.amount_inputs = {}
+        default_month = month or date.today().strftime('%Y-%m')
+        for row, category in enumerate(self.FEE_CATEGORIES):
+            self.items_table.setItem(row, 0, QTableWidgetItem(category))
+            month_input = QLineEdit(default_month if category == 'মাসিক বেতন' else '')
+            month_input.setPlaceholderText('YYYY-MM')
+            month_input.setMaximumWidth(125)
+            amount_input = QDoubleSpinBox()
+            amount_input.setMaximum(10000000)
+            amount_input.setDecimals(0)
+            amount_input.setSuffix(' টাকা')
+            amount_input.setMinimumWidth(145)
+            self.items_table.setCellWidget(row, 1, month_input)
+            self.items_table.setCellWidget(row, 2, amount_input)
+            self.month_inputs[category] = month_input
+            self.amount_inputs[category] = amount_input
+        root.addWidget(self.items_table, 1)
+
         if selected_student is not None:
             idx = self.student.findData(selected_student)
             if idx >= 0:
                 self.student.setCurrentIndex(idx)
             chosen = next((x for x in students if x['id'] == selected_student), None)
             if chosen:
-                self.amount.setValue(float(preset_amount if preset_amount is not None else (chosen['monthly_fee'] or 0)))
+                self.amount_inputs['মাসিক বেতন'].setValue(
+                    float(preset_amount if preset_amount is not None else (chosen['monthly_fee'] or 0))
+                )
         self.when = QDateEdit()
         self.when.setCalendarPopup(True)
         self.when.setDate(date.today())
         self.method = QComboBox()
         self.method.addItems(['নগদ', 'বিকাশ', 'নগদ (মোবাইল)', 'রকেট', 'ব্যাংক', 'অন্যান্য'])
         self.note = QLineEdit()
-        for l, w in [
-            ('শিক্ষার্থী', self.student), ('ফি-এর ধরন', self.kind), ('মাস (YYYY-MM)', self.month),
-            ('টাকার পরিমাণ', self.amount), ('তারিখ', self.when), ('পরিশোধ পদ্ধতি', self.method), ('নোট', self.note)
-        ]:
-            f.addRow(l, w)
-        row = QHBoxLayout()
-        a = QPushButton('জমা নিশ্চিত')
-        a.setObjectName('primary')
-        b = QPushButton('বাতিল')
-        a.clicked.connect(self.accept)
-        b.clicked.connect(self.reject)
-        row.addWidget(b)
-        row.addWidget(a)
-        f.addRow(row)
+        self.note.setPlaceholderText('প্রয়োজনে অতিরিক্ত তথ্য')
+        bottom = QFormLayout()
+        bottom.addRow('তারিখ', self.when)
+        bottom.addRow('পরিশোধ পদ্ধতি', self.method)
+        bottom.addRow('নোট', self.note)
+        root.addLayout(bottom)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = QPushButton('বাতিল')
+        save = QPushButton('জমা নিশ্চিত')
+        save.setObjectName('primary')
+        cancel.clicked.connect(self.reject)
+        save.clicked.connect(self.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(save)
+        root.addLayout(buttons)
+
+    def items(self):
+        result = []
+        for category in self.FEE_CATEGORIES:
+            amount = self.amount_inputs[category].value()
+            if amount <= 0:
+                continue
+            fee_month = self.month_inputs[category].text().strip()
+            result.append({'fee_type': category, 'fee_month': fee_month, 'amount': amount})
+        return result
 
     def accept(self):
-        m = self.month.text().strip()
-        if not self.student.currentData() or self.amount.value() <= 0:
-            info(self, 'তথ্য প্রয়োজন', 'শিক্ষার্থী নির্বাচন এবং সঠিক টাকার পরিমাণ লিখুন।')
+        if not self.student.currentData():
+            info(self, 'তথ্য প্রয়োজন', 'একজন শিক্ষার্থী নির্বাচন করুন।')
             return
-        if m and not MONTH_RE.match(m):
-            info(self, 'ভুল মাস', 'মাস YYYY-MM ফরম্যাটে লিখুন (যেমন: 2026-12)।')
+        items = self.items()
+        if not items:
+            info(self, 'তথ্য প্রয়োজন', 'কমপক্ষে একটি ফি খাতে টাকার পরিমাণ লিখুন।')
             return
+        for item in items:
+            if item['fee_month'] and not MONTH_RE.match(item['fee_month']):
+                info(self, 'ভুল মাস', f"{item['fee_type']} খাতের মাস YYYY-MM ফরম্যাটে লিখুন।")
+                return
+            if item['fee_type'] == 'মাসিক বেতন' and not item['fee_month']:
+                info(self, 'তথ্য প্রয়োজন', 'মাসিক বেতনের জন্য মাস নির্বাচন করুন।')
+                return
         super().accept()
 
 class StudentProfileDialog(QDialog):
@@ -805,7 +898,7 @@ class StudentProfileDialog(QDialog):
         name.setObjectName('pageHeading')
         info_col.addWidget(name)
         info_col.addWidget(QLabel(f"শিক্ষার্থী আইডি: {student['student_code'] or student['id']}"))
-        info_col.addWidget(QLabel(f"শ্রেণি: {student['class_name'] or '—'}    ব্যাচ: {student['batch'] or '—'}    রোল: {student['roll'] or '—'}"))
+        info_col.addWidget(QLabel(f"শ্রেণি: {student['class_name'] or '—'}    শিফট: {student['shift'] or '—'}    ব্যাচ: {student['batch'] or '—'}    রোল: {student['roll'] or '—'}"))
         info_col.addWidget(QLabel('অবস্থা: সক্রিয়' if student['active'] else 'অবস্থা: নিষ্ক্রিয়'))
         info_col.addStretch()
         head.addLayout(info_col, 1)
@@ -968,7 +1061,7 @@ class AdminAuthDialog(QDialog):
         try:
             email = cloud_backup.connect_google_drive()
             archive_path = cloud_backup.download_latest_backup()
-            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file, RECEIPT_DIR)
             init_db()
             info(self, 'Restore সম্পন্ন', f'{email} account থেকে CCMS data Restore হয়েছে। অ্যাপ আবার চালু করে Google Admin Account দিয়ে Sign in করুন।')
             self.reject()
@@ -983,7 +1076,7 @@ class CloudBackupWorker(QThread):
 
     def run(self):
         try:
-            result = cloud_backup.upload_latest_backup(DB_PATH, PHOTO_DIR)
+            result = cloud_backup.upload_latest_backup(DB_PATH, PHOTO_DIR, RECEIPT_DIR)
             self.completed.emit(True, result.get('modifiedTime', 'Backup uploaded'))
         except Exception as exc:
             self.completed.emit(False, str(exc))
@@ -1420,7 +1513,7 @@ class MainWindow(QMainWindow):
         self.page_head(p, 'শিক্ষার্থী ব্যবস্থাপনা', 'শিক্ষার্থীর তথ্য যোগ, খোঁজ, সম্পাদনা ও সংরক্ষণ')
         bar = QHBoxLayout()
         self.student_search = QLineEdit()
-        self.student_search.setPlaceholderText('নাম, আইডি, শ্রেণি বা মোবাইল দিয়ে খুঁজুন...')
+        self.student_search.setPlaceholderText('নাম, আইডি, শ্রেণি, শিফট, ব্যাচ, রোল বা মোবাইল দিয়ে খুঁজুন...')
         self.student_search.textChanged.connect(self.schedule_student_search)
         bar.addWidget(self.student_search, 1)
         for txt, fn, primary in [
@@ -1434,7 +1527,7 @@ class MainWindow(QMainWindow):
             b.clicked.connect(fn)
             bar.addWidget(b)
         p.layout().addLayout(bar)
-        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'বাবার নাম', 'মায়ের নাম', 'মোবাইল', 'মাসিক বেতন'])
+        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'বাবার নাম', 'মায়ের নাম', 'মোবাইল', 'মাসিক বেতন'])
         self.stable.setColumnHidden(0, True)
         p.layout().addWidget(self.stable)
         self.stable.cellDoubleClicked.connect(lambda row, col: self.view_student_profile())
@@ -1452,10 +1545,10 @@ class MainWindow(QMainWindow):
         term = q.text().strip() if q else ''
         with connect() as c:
             rows = c.execute(
-                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ? or coalesce(roll,'') like ? or coalesce(father_name,'') like ? or coalesce(mother_name,'') like ? or coalesce(guardian,'') like ?) order by id desc",
-                tuple([f'%{term}%'] * 8)
+                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ? or coalesce(roll,'') like ? or coalesce(father_name,'') like ? or coalesce(mother_name,'') like ? or coalesce(guardian,'') like ? or coalesce(shift,'') like ? or coalesce(batch,'') like ?) order by class_name COLLATE NOCASE, shift COLLATE NOCASE, batch COLLATE NOCASE, CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END, CAST(NULLIF(trim(roll),'') AS INTEGER), roll COLLATE NOCASE, name COLLATE NOCASE",
+                tuple([f'%{term}%'] * 10)
             ).fetchall()
-        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'batch', 'roll', 'father_name', 'mother_name', 'phone', 'monthly_fee'])
+        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'shift', 'batch', 'roll', 'father_name', 'mother_name', 'phone', 'monthly_fee'])
 
     def selected_id(self, t):
         rows = t.selectionModel().selectedRows()
@@ -1473,7 +1566,7 @@ class MainWindow(QMainWindow):
             try:
                 with connect() as c:
                     cur = c.execute(
-                        'insert into students(student_code,name,class_name,batch,roll,guardian,father_name,mother_name,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        'insert into students(student_code,name,class_name,shift,batch,roll,guardian,father_name,mother_name,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                         (*vals, datetime.now().isoformat(timespec='seconds'))
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -1506,7 +1599,7 @@ class MainWindow(QMainWindow):
                 vals = d.values()
                 with connect() as c:
                     c.execute(
-                        'update students set student_code=?,name=?,class_name=?,batch=?,roll=?,guardian=?,father_name=?,mother_name=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
+                        'update students set student_code=?,name=?,class_name=?,shift=?,batch=?,roll=?,guardian=?,father_name=?,mother_name=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
                         (*vals, sid)
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -1536,7 +1629,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(20, 18, 20, 18)
         v.setSpacing(10)
         v.addWidget(QLabel('নতুন পেমেন্ট'))
-        v.addWidget(QLabel('শিক্ষার্থী নির্বাচন করে মাসিক বেতন, ভর্তি ফি, পরীক্ষার ফি অথবা অন্যান্য ফি জমা নিন।'))
+        v.addWidget(QLabel('একজন শিক্ষার্থীর জন্য একবারে একাধিক খাতে—ভর্তি ফি, মাসিক বেতন, বকেয়া, পরীক্ষার ফি ও অন্যান্য ফি—জমা নিন।'))
         b = QPushButton('＋ নতুন ফি জমা নিন')
         b.setObjectName('primary')
         b.setMaximumWidth(220)
@@ -1547,7 +1640,9 @@ class MainWindow(QMainWindow):
 
     def collect_payment(self, selected_student=None, month=None, preset_amount=None):
         with connect() as c:
-            students = c.execute('select * from students where deleted_at is null and active=1 order by name').fetchall()
+            students = c.execute(
+                "select * from students where deleted_at is null and active=1 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE"
+            ).fetchall()
         if not students:
             info(self, 'শিক্ষার্থী নেই', 'ফি জমা নেওয়ার আগে শিক্ষার্থী যোগ করুন।')
             return
@@ -1555,24 +1650,34 @@ class MainWindow(QMainWindow):
         if d.exec():
             sid = d.student.currentData()
             dt = d.when.date().toString('yyyy-MM-dd')
-            fee_month = d.month.text().strip()
-            amount = d.amount.value()
-            kind = d.kind.currentText()
+            items = d.items()
+            total = sum(item['amount'] for item in items)
             method = d.method.currentText()
             note = d.note.text().strip()
+            kind = items[0]['fee_type'] if len(items) == 1 else 'একাধিক ফি'
+            fee_month = items[0]['fee_month'] if len(items) == 1 else ''
             try:
                 with connect() as c:
                     seq = c.execute('select coalesce(max(id),0)+1 from payments').fetchone()[0]
-                    receipt = f'রসিদ-{date.today():%Y%m}-{seq:04d}'
+                    receipt = f"রসিদ-{dt[:7]}-{seq:04d}"
                     cur = c.execute(
                         'insert into payments(receipt_no,student_id,fee_type,fee_month,amount,payment_date,method,note) values(?,?,?,?,?,?,?,?)',
-                        (receipt, sid, kind, fee_month, amount, dt, method, note)
+                        (receipt, sid, kind, fee_month, total, dt, method, note)
                     )
+                    payment_id = cur.lastrowid
+                    for item in items:
+                        c.execute(
+                            'insert into payment_items(payment_id,fee_type,fee_month,amount) values(?,?,?,?)',
+                            (payment_id, item['fee_type'], item['fee_month'], item['amount'])
+                        )
+                        if item['fee_type'] in ('মাসিক বেতন', 'বকেয়া') and item['fee_month']:
+                            c.execute(
+                                'insert into payment_allocations(payment_id,fee_month,amount) values(?,?,?) '
+                                'on conflict(payment_id,fee_month) do update set amount=amount+excluded.amount',
+                                (payment_id, item['fee_month'], item['amount'])
+                            )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
-                              ('PAYMENT_RECEIVED', f'{receipt} | {money(amount)} টাকা | Student ID: {sid}', datetime.now().isoformat(timespec='seconds')))
-                    if kind == 'মাসিক বেতন' and fee_month:
-                        c.execute('insert or ignore into payment_allocations(payment_id,fee_month,amount) values(?,?,?)',
-                                  (cur.lastrowid, fee_month, amount))
+                              ('PAYMENT_RECEIVED', f'{receipt} | {money(total)} টাকা | {len(items)}টি ফি খাত | Student ID: {sid}', datetime.now().isoformat(timespec='seconds')))
             except sqlite3.IntegrityError as e:
                 info(self, 'সমস্যা', f'রসিদ তৈরি করা যায়নি: {e}')
                 return
@@ -1621,7 +1726,7 @@ class MainWindow(QMainWindow):
             return None
         with connect() as c:
             return c.execute(
-                'select p.*,s.name,s.phone,s.whatsapp,s.student_code,s.guardian from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
+                'select p.*,s.name,s.phone,s.whatsapp,s.student_code,s.guardian,s.class_name,s.shift,s.batch,s.roll from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
                 (rid,)
             ).fetchone()
 
@@ -1631,109 +1736,124 @@ class MainWindow(QMainWindow):
                 "select key,value from settings where key in "
                 "('center_name','head_name','established_year','center_address','center_phone','center_logo_path')"
             ).fetchall()}
+            items = c.execute(
+                'select fee_type,fee_month,amount from payment_items where payment_id=? order by id',
+                (r['id'],)
+            ).fetchall()
 
-        def safe(value, fallback=''):
+        def safe(value, fallback='—'):
             return html.escape(str(value or fallback).strip())
 
+        if not items:
+            items = [{'fee_type': r['fee_type'], 'fee_month': r['fee_month'], 'amount': r['amount']}]
         center = safe(cfg.get('center_name'), 'CCMS')
-        head = safe(cfg.get('head_name'))
-        established = safe(cfg.get('established_year'))
-        address = safe(cfg.get('center_address'))
-        center_phone = safe(cfg.get('center_phone'))
+        head = safe(cfg.get('head_name'), '')
+        established = safe(cfg.get('established_year'), '')
+        address = safe(cfg.get('center_address'), '')
+        center_phone = safe(cfg.get('center_phone'), '')
         student = safe(r['name'])
-        student_code = safe(r['student_code'], '—')
+        student_code = safe(r['student_code'])
+        class_name = safe(r['class_name'])
+        shift = safe(r['shift'])
+        batch = safe(r['batch'])
+        roll = safe(r['roll'])
         receipt_no = safe(r['receipt_no'])
         payment_date = safe(r['payment_date'])
-        fee_type = safe(r['fee_type'])
-        fee_month = safe(r['fee_month'], '—')
-        method = safe(r['method'], '—')
-        phone = safe(r['phone'])
-        note = safe(r['note'])
+        method = safe(r['method'])
+        phone = safe(r['phone'], '')
+        note = safe(r['note'], '')
+        total = sum(float(x['amount'] or 0) for x in items)
 
         logo_html = ''
         logo_path = Path(str(cfg.get('center_logo_path') or '')).expanduser()
         if logo_path.is_file():
             logo_url = html.escape(QUrl.fromLocalFile(str(logo_path.resolve())).toString(), quote=True)
-            logo_html = f'<img src="{logo_url}" width="72" height="72" style="object-fit:contain;">'
+            logo_html = f'<img src="{logo_url}" width="46" height="46" style="object-fit:contain;">'
 
-        identity_cells = []
+        identity = []
         if established:
-            identity_cells.append(f'<td><span>প্রতিষ্ঠিত</span><b>{established}</b></td>')
+            identity.append(f'<span>প্রতিষ্ঠিত: {established}</span>')
         if address:
-            identity_cells.append(f'<td><span>ঠিকানা</span><b>{address}</b></td>')
+            identity.append(f'<span>ঠিকানা: {address}</span>')
         if center_phone:
-            identity_cells.append(f'<td><span>যোগাযোগ</span><b>{center_phone}</b></td>')
-        identity_html = (
-            '<table class="identity"><tr>' + ''.join(identity_cells) + '</tr></table>'
-            if identity_cells else ''
+            identity.append(f'<span>যোগাযোগ: {center_phone}</span>')
+        identity_html = ' &nbsp; | &nbsp; '.join(identity)
+        item_rows = ''.join(
+            '<tr><td>' + safe(item['fee_type']) + '</td><td>' +
+            safe(item['fee_month'], '—') + '</td><td class="amount">৳ ' +
+            money(item['amount']) + '</td></tr>'
+            for item in items
         )
-        head_html = (
-            f'<div style="font-size:12pt;font-weight:700;margin-bottom:8px;">{head}</div>'
-            if head else ''
+        phone_text = f'মোবাইল: {phone} &nbsp; | &nbsp; ' if phone else ''
+        student_line = (
+            f'<b>শিক্ষার্থী:</b> {student} &nbsp; <b>ID:</b> {student_code} &nbsp; '
+            f'<b>শ্রেণি:</b> {class_name} &nbsp; <b>শিফট:</b> {shift} &nbsp; '
+            f'<b>ব্যাচ:</b> {batch} &nbsp; <b>রোল:</b> {roll}'
         )
-        phone_row = (
-            f'<tr><td class="field"><span>মোবাইল</span><b>{phone}</b></td>'
-            '<td class="field"><span>পেমেন্ট পদ্ধতি</span><b>' + method + '</b></td></tr>'
-            if phone else
-            f'<tr><td class="field" colspan="2"><span>পেমেন্ট পদ্ধতি</span><b>{method}</b></td></tr>'
-        )
-        note_html = f'<div class="note"><b>নোট:</b> {note}</div>' if note else ''
+        head_line = f'{head} — ' if head else ''
+
+        def copy_html(copy_title):
+            return (
+                '<section class="copy">'
+                '<div class="brandrow">' + logo_html +
+                f'<div><div class="brand">{center}</div><div class="identity">{identity_html}</div></div></div>'
+                f'<div class="copytitle">ফি জমার রসিদ — {copy_title}</div>'
+                f'<div class="meta"><b>রসিদ:</b> {receipt_no} &nbsp; <b>তারিখ:</b> {payment_date} &nbsp; <b>পদ্ধতি:</b> {method}</div>'
+                f'<div class="student">{student_line}<br>{phone_text}</div>'
+                '<table class="fee"><thead><tr><th>ফি-এর খাত</th><th>মাস</th><th class="amount">পরিমাণ</th></tr></thead>'
+                f'<tbody>{item_rows}</tbody></table>'
+                f'<div class="total">সর্বমোট: ৳ {money(total)}</div>'
+                + '<div class="watermark">PAID</div>'
+                + f'<div class="words">কথায়: {amount_in_words_bengali(total)}</div>'
+                + (f'<div class="note">নোট: {note}</div>' if note else '')
+                + '<div class="signrow"><span>শিক্ষার্থী / অভিভাবকের স্বাক্ষর</span>'
+                + f'<span>{head_line}গ্রহণকারীর স্বাক্ষর</span></div>'
+                + '</section>'
+            )
 
         return (
             '<html><head><meta charset="utf-8"><style>'
-            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:10.5pt;}'
-            'table{border-collapse:separate;border-spacing:0;width:100%;}'
-            '.receipt{width:680px;margin:10px auto;padding:26px;border:1px solid #d9e4ec;border-radius:18px;}'
-            '.topline{height:6px;background:#0f766e;border-radius:4px;margin-bottom:20px;}'
-            '.brand{font-size:23pt;font-weight:800;color:#123b46;text-align:left;}'
-            '.identity{width:100%;margin-top:9px;border-collapse:separate;border-spacing:5px 0;}'
-            '.identity td{background:#f5f8fb;border:1px solid #e3ebf1;padding:7px 9px;vertical-align:top;}'
-            '.identity span{display:block;color:#64748b;font-size:8pt;margin-bottom:3px;}'
-            '.identity b{display:block;color:#334155;font-size:9pt;font-weight:600;}'
-            '.muted{color:#64748b;font-size:9pt;}'
-            '.receipt-title{display:inline-block;margin-top:13px;padding:8px 22px;background:#e9f5f4;'
-            'color:#0f766e;font-size:14pt;font-weight:800;border-radius:18px;}'
-            '.meta{margin-top:22px;background:#f5f8fb;border:1px solid #e3ebf1;border-radius:10px;}'
-            '.meta td{padding:10px 13px;width:50%;}'
-            '.section{margin:20px 0 9px;color:#0f5960;font-size:12pt;font-weight:800;}'
-            '.field{border:1px solid #e2e8f0;padding:11px 13px;width:50%;}'
-            '.field span{display:block;color:#64748b;font-size:8.5pt;margin-bottom:5px;}'
-            '.field b{font-size:10.5pt;color:#172033;}'
-            '.fee th{background:#eaf4f4;color:#14545a;text-align:left;padding:12px;border:1px solid #d7e5e5;}'
-            '.fee td{padding:13px;border:1px solid #e2e8f0;}'
-            '.total{margin-top:14px;padding:15px 18px;background:#eaf5f3;color:#0f625d;'
-            'font-size:17pt;font-weight:800;text-align:right;border-radius:10px;}'
-            '.watermark{margin:15px 0 9px;text-align:center;color:#e8f0f2;font-size:52pt;'
-            'font-weight:900;letter-spacing:7px;line-height:1.05;}'
-            '.note{margin-top:12px;padding:10px 12px;background:#f8fafc;border-left:3px solid #94a3b8;}'
-            '.sign{margin-top:42px;width:100%;} .sign td{width:50%;text-align:center;padding:8px;}'
-            '.signline{border-top:1px solid #94a3b8;padding-top:8px;color:#475569;font-size:9pt;}'
+            '@page{size:A4 portrait;margin:8mm;}'
+            'body{font-family:"Nirmala UI","Arial";color:#172033;background:#fff;font-size:8.5pt;margin:0;}'
+            '.copy{height:132mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
+            'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
+            '.brandrow{display:flex;align-items:center;gap:10px;border-bottom:2px solid #0f766e;padding-bottom:5px;}'
+            '.brand{font-size:16pt;font-weight:800;color:#123b46;}'
+            '.identity{font-size:7.5pt;color:#475569;margin-top:2px;}'
+            '.copytitle{text-align:center;font-size:11pt;font-weight:800;color:#0f766e;margin:7px 0;}'
+            '.meta{background:#f1f5f9;padding:6px 8px;border-radius:4px;margin-bottom:7px;}'
+            '.student{padding:6px 7px;border:1px solid #dbe3ea;line-height:1.7;margin-bottom:7px;}'
+            '.fee{width:100%;border-collapse:collapse;margin-top:5px;}'
+            '.fee th,.fee td{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;}'
+            '.fee th{background:#e8f3f2;color:#14545a;}'
+            '.amount{text-align:right!important;white-space:nowrap;}'
+            '.total{text-align:right;font-size:12pt;font-weight:800;color:#0f625d;margin-top:7px;}'
+            '.watermark{text-align:center;color:#e8f0f2;font-size:22pt;font-weight:900;letter-spacing:5px;line-height:1.0;}'
+            '.words{text-align:right;font-size:8pt;color:#334155;margin-top:2px;}'
+            '.note{font-size:8pt;margin-top:5px;padding:5px;background:#f8fafc;}'
+            '.signrow{display:flex;justify-content:space-between;margin-top:20px;padding-top:7px;}'
+            '.signrow span{width:42%;text-align:center;border-top:1px solid #64748b;padding-top:4px;}'
+            '.head{font-size:7pt;font-weight:600;margin-bottom:2px;}'
+            '.cutline{border-top:1px dashed #64748b;margin:0 0 5mm 0;text-align:center;color:#64748b;font-size:7pt;}'
             '</style></head><body>'
-            '<div class="receipt"><div class="topline"></div>'
-            '<table><tr><td style="width:92px;vertical-align:middle;text-align:left;">' + logo_html + '</td>'
-            '<td style="text-align:left;vertical-align:middle;">'
-            f'<div class="brand">{center}</div>'
-            '<div class="receipt-title">ফি জমার রশিদ</div></td></tr></table>'
-            + identity_html
-            + '<table class="meta"><tr>'
-            f'<td><span class="muted">রশিদ নম্বর</span><br><b>{receipt_no}</b></td>'
-            f'<td style="text-align:right;"><span class="muted">তারিখ</span><br><b>{payment_date}</b></td>'
-            '</tr></table>'
-            '<div class="section">শিক্ষার্থীর তথ্য</div>'
-            '<table><tr>'
-            f'<td class="field"><span>শিক্ষার্থীর নাম</span><b>{student}</b></td>'
-            f'<td class="field"><span>শিক্ষার্থী ID</span><b>{student_code}</b></td></tr>'
-            + phone_row + '</table>'
-            '<div class="watermark">PAID</div>'
-            '<div class="section">ফি জমার বিবরণ</div>'
-            '<table class="fee"><tr><th>ফি-এর ধরন</th><th>মাস</th><th style="text-align:right;">পরিমাণ</th></tr>'
-            f'<tr><td>{fee_type}</td><td>{fee_month}</td><td style="text-align:right;">৳ {money(r["amount"])}</td></tr></table>'
-            f'<div class="total">সর্বমোট&nbsp;&nbsp; ৳ {money(r["amount"])}</div>'
-            + note_html
-            + '<table class="sign"><tr><td><div class="signline">শিক্ষার্থীর স্বাক্ষর</div></td>'
-            f'<td>{head_html}<div class="signline">কর্তৃপক্ষের স্বাক্ষর</div></td></tr></table>'
-            '</div></body></html>'
+            + copy_html('শিক্ষার্থী / অভিভাবকের কপি')
+            + '<div class="cutline">এখান থেকে কেটে আলাদা করুন</div>'
+            + copy_html('অফিস কপি')
+            + '</body></html>'
         )
+
+    def save_receipt_pdf(self, r):
+        RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
+        path = RECEIPT_DIR / f"receipt_{int(r['id'])}.pdf"
+        doc = QTextDocument()
+        doc.setHtml(self.receipt_html(r))
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(str(path))
+        doc.print_(printer)
+        if not path.is_file() or path.stat().st_size <= 0:
+            raise OSError('PDF রসিদ তৈরি করা যায়নি।')
+        return path
 
     def preview_html(self, html_content, title='প্রিন্ট প্রিভিউ'):
         printer = QPrinter(QPrinter.HighResolution)
@@ -1762,17 +1882,28 @@ class MainWindow(QMainWindow):
     def receipt_by_no(self, no):
         with connect() as c:
             r = c.execute(
-                'select p.*,s.name,s.student_code,s.phone,s.whatsapp,s.guardian from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
+                'select p.*,s.name,s.student_code,s.phone,s.whatsapp,s.guardian,s.class_name,s.shift,s.batch,s.roll from payments p join students s on s.id=p.student_id where p.receipt_no=? and p.deleted_at is null',
                 (no,)
             ).fetchone()
         if r:
             dlg = QDialog(self)
             dlg.setWindowTitle('রসিদ')
-            dlg.resize(720, 560)
+            dlg.resize(720, 600)
             lay = QVBoxLayout(dlg)
             view = QTextBrowser()
             view.setHtml(self.receipt_html(r))
             lay.addWidget(view)
+            try:
+                pdf_path = self.save_receipt_pdf(r)
+                pdf_row = QHBoxLayout()
+                pdf_row.addWidget(QLabel(f'PDF সংরক্ষিত: {pdf_path}'), 1)
+                open_pdf = QPushButton('PDF খুলুন')
+                open_pdf.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf_path))))
+                pdf_row.addWidget(open_pdf)
+                lay.addLayout(pdf_row)
+            except Exception as exc:
+                logger.exception('Could not auto-save receipt PDF')
+                info(self, 'PDF তৈরি হয়নি', str(exc))
             row = QHBoxLayout()
             pv = QPushButton('প্রিন্ট প্রিভিউ')
             pv.clicked.connect(lambda: self.preview_receipt(r))
@@ -1812,6 +1943,7 @@ class MainWindow(QMainWindow):
             phone = '880' + phone
         with connect() as c:
             cfg = {x['key']: x['value'] for x in c.execute("select key,value from settings where key in ('center_name','head_name')").fetchall()}
+            fee_items = c.execute('select fee_type,fee_month,amount from payment_items where payment_id=? order by id', (r['id'],)).fetchall()
         center = cfg.get('center_name') or APP_NAME
         head = cfg.get('head_name') or ''
         if phone and not (phone.startswith('8801') and len(phone) == 13):
@@ -1826,7 +1958,8 @@ class MainWindow(QMainWindow):
             f"• রসিদ নম্বর: {r['receipt_no']}\n"
             f"• শিক্ষার্থীর নাম: {r['name']}\n"
             f"• ফি-এর ধরন: {fee_type}\n"
-            f"• জমাকৃত পরিমাণ: ৳ {money(r['amount'])}\n"
+            + (''.join(f"  - {item['fee_type']} ({item['fee_month'] or '—'}): ৳ {money(item['amount'])}\n" for item in fee_items) if fee_items else '')
+            + f"• জমাকৃত পরিমাণ: ৳ {money(r['amount'])}\n"
             f"• জমার তারিখ: {r['payment_date']}\n\n"
             f"অনুগ্রহ করে ভবিষ্যৎ প্রয়োজনে রসিদ নম্বরটি সংরক্ষণ করুন। পেমেন্ট-সংক্রান্ত কোনো তথ্যের জন্য প্রতিষ্ঠানের সঙ্গে যোগাযোগ করতে পারেন।\n\n"
             f"আপনার সহযোগিতার জন্য ধন্যবাদ।\n\n"
@@ -1880,7 +2013,7 @@ class MainWindow(QMainWindow):
         bar.addStretch()
         bar.addWidget(pay)
         p.layout().addLayout(bar)
-        t = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী আইডি', 'শিক্ষার্থী', 'শ্রেণি', 'মাসিক বেতন', 'এই মাসে জমা', 'সম্ভাব্য বকেয়া'])
+        t = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী আইডি', 'শিক্ষার্থী', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'মাসিক বেতন', 'এই মাসে জমা', 'সম্ভাব্য বকেয়া'])
         t.setColumnHidden(0, True)
         p.layout().addWidget(t)
         summary = QLabel('')
@@ -1893,23 +2026,23 @@ class MainWindow(QMainWindow):
                 info(self, 'ভুল মাস', 'মাস YYYY-MM ফরম্যাটে লিখুন।')
                 return
             with connect() as c:
-                ss = c.execute('select * from students where active=1 and deleted_at is null and monthly_fee>0 order by name').fetchall()
+                ss = c.execute("select * from students where active=1 and deleted_at is null and monthly_fee>0 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE").fetchall()
                 data = []
                 for st in ss:
                     paid = c.execute(
-                        "select coalesce(sum(amount),0) from payments where student_id=? and deleted_at is null and fee_type='মাসিক বেতন' and (fee_month=? or (fee_month='' and substr(payment_date,1,7)=?))",
-                        (st['id'], m, m)
+                        "select coalesce(sum(a.amount),0) + coalesce((select sum(p2.amount) from payments p2 where p2.student_id=? and p2.deleted_at is null and p2.fee_type='মাসিক বেতন' and p2.fee_month='' and substr(p2.payment_date,1,7)=?),0) from payment_allocations a join payments p on p.id=a.payment_id where p.student_id=? and p.deleted_at is null and a.fee_month=?",
+                        (st['id'], m, st['id'], m)
                     ).fetchone()[0]
                     due = max(0, float(st['monthly_fee']) - float(paid))
-                    data.append((st['id'], st['student_code'] or st['id'], st['name'], st['class_name'], money(st['monthly_fee']), money(paid), money(due), due))
+                    data.append((st['id'], st['student_code'] or st['id'], st['name'], st['class_name'], st['shift'], st['batch'], money(st['monthly_fee']), money(paid), money(due), due))
             t.setRowCount(len(data))
             total_due = 0
             owing = 0
             for i, row in enumerate(data):
-                for j, val in enumerate(row[:7]):
+                for j, val in enumerate(row[:9]):
                     t.setItem(i, j, QTableWidgetItem(str(val)))
-                total_due += row[7]
-                if row[7] > 0:
+                total_due += row[9]
+                if row[9] > 0:
                     owing += 1
             summary.setText(f'{m} মাসের মোট সম্ভাব্য বকেয়া: ৳ {money(total_due)}  •  বকেয়া শিক্ষার্থী: {owing} জন')
 
@@ -1920,7 +2053,7 @@ class MainWindow(QMainWindow):
                 return
             row = rows[0].row()
             sid = int(t.item(row, 0).text())
-            due_text = t.item(row, 6).text().replace(',', '')
+            due_text = t.item(row, 8).text().replace(',', '')
             try:
                 due_amount = float(due_text)
             except ValueError:
@@ -1953,7 +2086,7 @@ class MainWindow(QMainWindow):
         top.addStretch()
         top.addWidget(saveb)
         p.layout().addLayout(top)
-        self.att_table = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'শিক্ষার্থীর নাম', 'শ্রেণি', 'উপস্থিতির অবস্থা'])
+        self.att_table = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'শিক্ষার্থীর নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'উপস্থিতির অবস্থা'])
         self.att_table.setColumnHidden(0, True)
         p.layout().addWidget(self.att_table, 1)
         report_head = QLabel('মাসিক উপস্থিতির সারাংশ')
@@ -1970,25 +2103,25 @@ class MainWindow(QMainWindow):
         report_row.addWidget(reportb)
         report_row.addWidget(self.att_summary, 1)
         p.layout().addLayout(report_row)
-        self.att_report = self.table(['শিক্ষার্থী', 'শ্রেণি', 'উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
+        self.att_report = self.table(['শিক্ষার্থী', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
         p.layout().addWidget(self.att_report)
 
         def load_day():
             day = self.att_date.date().toString('yyyy-MM-dd')
             with connect() as c:
                 rows = c.execute(
-                    "select s.id,s.student_code,s.name,s.class_name,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name,s.roll,s.name",
+                    "select s.id,s.student_code,s.name,s.class_name,s.shift,s.batch,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (day,)
                 ).fetchall()
             self.att_table.setRowCount(len(rows))
             self.att_status_widgets = []
             for i, r in enumerate(rows):
-                for j, key in enumerate(('id', 'student_code', 'name', 'class_name')):
+                for j, key in enumerate(('id', 'student_code', 'name', 'class_name', 'shift', 'batch')):
                     self.att_table.setItem(i, j, QTableWidgetItem(str(r[key] or '')))
                 combo = QComboBox()
                 combo.addItems(['উপস্থিত', 'অনুপস্থিত', 'ছুটি'])
                 combo.setCurrentText(r['status'] or 'উপস্থিত')
-                self.att_table.setCellWidget(i, 4, combo)
+                self.att_table.setCellWidget(i, 6, combo)
                 self.att_status_widgets.append((r['id'], combo))
 
         def save_day():
@@ -2015,11 +2148,11 @@ class MainWindow(QMainWindow):
                 return
             with connect() as c:
                 rows = c.execute(
-                    "select s.name,s.class_name,sum(case when a.status='উপস্থিত' then 1 else 0 end) present,sum(case when a.status='অনুপস্থিত' then 1 else 0 end) absent,sum(case when a.status='ছুটি' then 1 else 0 end) leave_count "
-                    "from students s left join attendance a on a.student_id=s.id and substr(a.attendance_date,1,7)=? where s.deleted_at is null and s.active=1 group by s.id order by s.class_name,s.name",
+                    "select s.name,s.class_name,s.shift,s.batch,sum(case when a.status='উপস্থিত' then 1 else 0 end) present,sum(case when a.status='অনুপস্থিত' then 1 else 0 end) absent,sum(case when a.status='ছুটি' then 1 else 0 end) leave_count "
+                    "from students s left join attendance a on a.student_id=s.id and substr(a.attendance_date,1,7)=? where s.deleted_at is null and s.active=1 group by s.id order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (m,)
                 ).fetchall()
-            self.fill_table(self.att_report, rows, ['name', 'class_name', 'present', 'absent', 'leave_count'])
+            self.fill_table(self.att_report, rows, ['name', 'class_name', 'shift', 'batch', 'present', 'absent', 'leave_count'])
             totals = [sum(int(r[k] or 0) for r in rows) for k in ('present', 'absent', 'leave_count')]
             self.att_summary.setText(f'উপস্থিত {totals[0]}  •  অনুপস্থিত {totals[1]}  •  ছুটি {totals[2]}')
 
@@ -2485,7 +2618,7 @@ class MainWindow(QMainWindow):
             if not cloud_backup.has_saved_credentials():
                 cloud_backup.connect_google_drive()
             archive_path = cloud_backup.download_latest_backup()
-            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file)
+            cloud_backup.restore_backup_archive(archive_path, DB_PATH, PHOTO_DIR, verify_database_file, RECEIPT_DIR)
             init_db()
             self.set_theme(load_theme_mode(), persist=False)
             self.dashboard()
@@ -2521,6 +2654,10 @@ class MainWindow(QMainWindow):
                     for f in PHOTO_DIR.rglob('*'):
                         if f.is_file():
                             z.write(f, 'student_photos/' + f.relative_to(PHOTO_DIR).as_posix())
+                if RECEIPT_DIR.exists():
+                    for f in RECEIPT_DIR.rglob('*'):
+                        if f.is_file():
+                            z.write(f, 'receipts/' + f.relative_to(RECEIPT_DIR).as_posix())
             snapshot.unlink(missing_ok=True)
             with connect() as c:
                 c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -2562,6 +2699,14 @@ class MainWindow(QMainWindow):
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         with z.open(name) as src, open(dest, 'wb') as dst:
                             shutil.copyfileobj(src, dst)
+                    elif name.startswith('receipts/') and not name.endswith('/'):
+                        rel = Path(name).relative_to('receipts')
+                        if '..' in rel.parts:
+                            continue
+                        dest = RECEIPT_DIR / rel
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        with z.open(name) as src, open(dest, 'wb') as dst:
+                            shutil.copyfileobj(src, dst)
             init_db()
             self.set_theme(load_theme_mode(), persist=False)
             self.dashboard()
@@ -2577,13 +2722,13 @@ class MainWindow(QMainWindow):
             return
         try:
             with connect() as c:
-                students = c.execute('select student_code,name,class_name,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by name').fetchall()
+                students = c.execute("select student_code,name,class_name,shift,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll,'')) AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE").fetchall()
                 payments = c.execute('select p.receipt_no,s.name,p.fee_type,p.fee_month,p.amount,p.payment_date,p.method,p.note from payments p join students s on s.id=p.student_id where p.deleted_at is null order by p.id desc').fetchall()
             if kind == 'csv':
                 with open(path, 'w', newline='', encoding='utf-8-sig') as f:
                     w = csv.writer(f)
                     w.writerow(['শিক্ষার্থী'])
-                    w.writerow(['কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
+                    w.writerow(['কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
                     w.writerows([tuple(r) for r in students])
                     w.writerow([])
                     w.writerow(['লেনদেন'])
@@ -2598,7 +2743,7 @@ class MainWindow(QMainWindow):
                 wb = Workbook()
                 ws = wb.active
                 ws.title = 'শিক্ষার্থী'
-                ws.append(['কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
+                ws.append(['কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
                 for r in students:
                     ws.append(list(r))
                 wp = wb.create_sheet('লেনদেন')
@@ -2608,9 +2753,9 @@ class MainWindow(QMainWindow):
                 wb.save(path)
             else:
                 doc = QTextDocument()
-                parts = ['<h1>CCMS — ডেটা রিপোর্ট</h1><h2>শিক্ষার্থী</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>কোড</th><th>নাম</th><th>শ্রেণি</th><th>মোবাইল</th><th>মাসিক বেতন</th></tr>']
+                parts = ['<h1>CCMS — ডেটা রিপোর্ট</h1><h2>শিক্ষার্থী</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>কোড</th><th>নাম</th><th>শ্রেণি</th><th>শিফট</th><th>ব্যাচ</th><th>রোল</th><th>মোবাইল</th><th>মাসিক বেতন</th></tr>']
                 for r in students:
-                    parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['student_code'], r['name'], r['class_name'], r['phone'], money(r['monthly_fee'])]) + '</tr>')
+                    parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['student_code'], r['name'], r['class_name'], r['shift'], r['batch'], r['roll'], r['phone'], money(r['monthly_fee'])]) + '</tr>')
                 parts.append('</table><h2>লেনদেন</h2><table border="1" cellspacing="0" cellpadding="4"><tr><th>রসিদ</th><th>শিক্ষার্থী</th><th>ফি</th><th>টাকা</th><th>তারিখ</th></tr>')
                 for r in payments:
                     parts.append('<tr>' + ''.join('<td>' + html.escape(str(v or '')) + '</td>' for v in [r['receipt_no'], r['name'], r['fee_type'], money(r['amount']), r['payment_date']]) + '</tr>')
