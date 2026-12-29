@@ -2654,6 +2654,10 @@ class MainWindow(QMainWindow):
                     for f in PHOTO_DIR.rglob('*'):
                         if f.is_file():
                             z.write(f, 'student_photos/' + f.relative_to(PHOTO_DIR).as_posix())
+                if RECEIPT_DIR.exists():
+                    for f in RECEIPT_DIR.rglob('*'):
+                        if f.is_file():
+                            z.write(f, 'receipts/' + f.relative_to(RECEIPT_DIR).as_posix())
             snapshot.unlink(missing_ok=True)
             with connect() as c:
                 c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -2692,6 +2696,14 @@ class MainWindow(QMainWindow):
                         if '..' in rel.parts:
                             continue
                         dest = PHOTO_DIR / rel
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        with z.open(name) as src, open(dest, 'wb') as dst:
+                            shutil.copyfileobj(src, dst)
+                    elif name.startswith('receipts/') and not name.endswith('/'):
+                        rel = Path(name).relative_to('receipts')
+                        if '..' in rel.parts:
+                            continue
+                        dest = RECEIPT_DIR / rel
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         with z.open(name) as src, open(dest, 'wb') as dst:
                             shutil.copyfileobj(src, dst)
