@@ -15,7 +15,7 @@
 
 ## Download and install
 
-The Windows installer is published through the [CCMS v5.1.9 release page](https://github.com/satubala/ccms/releases/tag/v5.1.9). Open the release and download `CCMS_Setup.exe` from **Assets** when the release workflow has finished uploading it. If the installer is not listed yet, check the [v5.1.9 release workflow](https://github.com/satubala/ccms/actions/runs/52478430428) for its current status. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
+The Windows installer is published through the [CCMS v5.1.9 release page](https://github.com/satubala/ccms/releases/tag/v5.1.9). Open the release and download `CCMS_Setup.exe` from **Assets** when the release workflow has finished uploading it. If the installer is not listed yet, check the [v5.1.9 release workflow](https://github.com/satubala/ccms/actions/runs/52491714337) for its current status. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
 
 You can also open the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml), select a successful run, and download the `CCMS-Windows-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`. The latest verified manual build is [run #52476745183](https://github.com/satubala/ccms/actions/runs/52476745183). Its artifact is retained for 14 days.
 
@@ -56,6 +56,7 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 - Google-only administrator sign-in using verified OpenID Connect identity
 - Persistent local administrator session protected by Windows DPAPI
 - Light, dark and system themes
+- GitHub release update checks in Settings, optional startup checks, official installer downloads and SHA-256 verification
 - Rotating diagnostic logs and a schema migration ledger
 - Read-only System Health panel for database integrity, foreign-key checks, migration history, disk space, latest backup time and record counts
 
@@ -140,7 +141,7 @@ The application has not yet undergone an independent security audit. Review the 
 
 ## Testing status
 
-GitHub Actions has successfully run the automated test suite, built the Windows application and installer, verified the installer file, and uploaded the CCMS-Windows-Installer artifact for commit 4658b8fb2cafc750b566419f16c71cedf8679154. The cloud-backup archive test workflow also passed for that commit. This successful build does not replace hands-on testing on supported Windows systems. The manual installer workflow does not publish a GitHub Release unless it is run against a tag.
+The updater pull request's automated tests and Windows application/installer build completed successfully. The v5.1.9 tag-triggered release workflow is tracked in [run #119](https://github.com/satubala/ccms/actions/runs/52491714337); the installer appears in the Release Assets after that workflow completes. CI success does not replace hands-on testing on supported Windows systems.
 
 The following areas still require testing on target Windows computers:
 
