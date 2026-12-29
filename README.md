@@ -43,7 +43,7 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 - Student lists sorted by class, shift, batch and roll number
 - Attendance management
 - Multi-category fee collection in one payment, with separate admission, monthly, arrears, exam and other-fee line items
-- Payment history, outstanding balances, and two A4 receipt copies (student/guardian and office) with the amount in words
+- Payment history, outstanding balances, and two A4 receipt copies (student/guardian and office) with the amount in words, automatically saved as PDF
 - Modern print-friendly receipt with a pale centered **PAID** watermark, side-by-side logo and centre name, and a structured centre-information table
 - Optional coaching identity on receipts: logo, centre name, establishment year, address, contact phone and head name; unset fields are omitted
 - Dashboard, transactions and recycle-bin workflows
@@ -99,7 +99,7 @@ CCMS stores its local application data under:
 %APPDATA%\CCMS
 ```
 
-This folder includes the SQLite database, backups, logs, student photos and related application files.
+This folder includes the SQLite database, backups, logs, student photos, generated receipt PDFs (`receipts` folder) and related application files.
 
 - Create a complete backup from within the application before upgrading.
 - Keep a separate copy of important backups.
