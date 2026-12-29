@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 APP_NAME = 'Coaching Center Management Software'
 APP_SHORT = 'CCMS'
-APP_VERSION = '5.1.6'
+APP_VERSION = '5.1.8'
 ASSET_DIR = Path(__file__).resolve().parent / 'assets'
 LOGO_PATH = ASSET_DIR / 'ccms_logo.png'
 PUBLISHER = 'Satu Kumar Bala'
@@ -45,7 +45,7 @@ if not logger.handlers:
 MONTH_RE = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 
 SCHEMA = '''
-CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY AUTOINCREMENT, student_code TEXT UNIQUE, name TEXT NOT NULL, class_name TEXT DEFAULT '', batch TEXT DEFAULT '', roll TEXT DEFAULT '', guardian TEXT DEFAULT '', phone TEXT DEFAULT '', whatsapp TEXT DEFAULT '', monthly_fee REAL NOT NULL DEFAULT 0, address TEXT DEFAULT '', photo_path TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL, deleted_student_code TEXT DEFAULT NULL);
+CREATE TABLE IF NOT EXISTS students(id INTEGER PRIMARY KEY AUTOINCREMENT, student_code TEXT UNIQUE, name TEXT NOT NULL, class_name TEXT DEFAULT '', shift TEXT DEFAULT '', batch TEXT DEFAULT '', roll TEXT DEFAULT '', guardian TEXT DEFAULT '', phone TEXT DEFAULT '', whatsapp TEXT DEFAULT '', monthly_fee REAL NOT NULL DEFAULT 0, address TEXT DEFAULT '', photo_path TEXT DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL, deleted_student_code TEXT DEFAULT NULL);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY AUTOINCREMENT, receipt_no TEXT UNIQUE, student_id INTEGER NOT NULL, fee_type TEXT NOT NULL, fee_month TEXT DEFAULT '', amount REAL NOT NULL, payment_date TEXT NOT NULL, method TEXT DEFAULT 'নগদ', note TEXT DEFAULT '', deleted_at TEXT DEFAULT NULL, FOREIGN KEY(student_id) REFERENCES students(id));
 CREATE TABLE IF NOT EXISTS payment_allocations(id INTEGER PRIMARY KEY AUTOINCREMENT,payment_id INTEGER NOT NULL,fee_month TEXT NOT NULL,amount REAL NOT NULL CHECK(amount>0),FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE,UNIQUE(payment_id,fee_month));
 CREATE TABLE IF NOT EXISTS attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, attendance_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'উপস্থিত', note TEXT DEFAULT '', created_at TEXT NOT NULL, UNIQUE(student_id,attendance_date), FOREIGN KEY(student_id) REFERENCES students(id));
@@ -216,6 +216,8 @@ def init_db():
             c.execute("ALTER TABLE students ADD COLUMN father_name TEXT DEFAULT ''")
         if 'mother_name' not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN mother_name TEXT DEFAULT ''")
+        if 'shift' not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN shift TEXT DEFAULT ''")
         c.execute("UPDATE students SET deleted_student_code=student_code, student_code=NULL WHERE deleted_at IS NOT NULL AND student_code IS NOT NULL AND deleted_student_code IS NULL")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('center_name',?)", ('আপনার কোচিং সেন্টারের নাম',))
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('head_name','')")
@@ -596,6 +598,7 @@ class StudentDialog(QDialog):
         self.name = QLineEdit()
         self.code = QLineEdit()
         self.cls = QLineEdit()
+        self.shift = QLineEdit()
         self.batch = QLineEdit()
         self.roll = QLineEdit()
         self.guardian = QLineEdit()
@@ -613,6 +616,7 @@ class StudentDialog(QDialog):
             ('শিক্ষার্থীর নাম *', self.name),
             ('আইডি / কোড', self.code),
             ('শ্রেণি', self.cls),
+            ('শিফট', self.shift),
             ('ব্যাচ', self.batch),
             ('রোল', self.roll),
             ('অভিভাবকের নাম (পুরোনো তথ্য)', self.guardian),
@@ -653,7 +657,7 @@ class StudentDialog(QDialog):
         if record:
             for w, k in [
                 (self.name, 'name'), (self.code, 'student_code'), (self.cls, 'class_name'),
-                (self.batch, 'batch'), (self.roll, 'roll'), (self.guardian, 'guardian'),
+                (self.shift, 'shift'), (self.batch, 'batch'), (self.roll, 'roll'), (self.guardian, 'guardian'),
                 (self.father_name, 'father_name'), (self.mother_name, 'mother_name'),
                 (self.phone, 'phone'), (self.wa, 'whatsapp'), (self.address, 'address')
             ]:
@@ -698,7 +702,7 @@ class StudentDialog(QDialog):
     def values(self):
         return (
             self.code.text().strip() or None, self.name.text().strip(), self.cls.text().strip(),
-            self.batch.text().strip(), self.roll.text().strip(), self.guardian.text().strip(),
+            self.shift.text().strip(), self.batch.text().strip(), self.roll.text().strip(), self.guardian.text().strip(),
             self.father_name.text().strip(), self.mother_name.text().strip(),
             self.phone.text().strip(), self.wa.text().strip(), self.fee.value(),
             self.address.toPlainText().strip(), self.photo_path
@@ -1434,7 +1438,7 @@ class MainWindow(QMainWindow):
             b.clicked.connect(fn)
             bar.addWidget(b)
         p.layout().addLayout(bar)
-        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'বাবার নাম', 'মায়ের নাম', 'মোবাইল', 'মাসিক বেতন'])
+        self.stable = self.table(['ডাটাবেস আইডি', 'শিক্ষার্থী কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'বাবার নাম', 'মায়ের নাম', 'মোবাইল', 'মাসিক বেতন'])
         self.stable.setColumnHidden(0, True)
         p.layout().addWidget(self.stable)
         self.stable.cellDoubleClicked.connect(lambda row, col: self.view_student_profile())
@@ -1452,10 +1456,10 @@ class MainWindow(QMainWindow):
         term = q.text().strip() if q else ''
         with connect() as c:
             rows = c.execute(
-                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ? or coalesce(roll,'') like ? or coalesce(father_name,'') like ? or coalesce(mother_name,'') like ? or coalesce(guardian,'') like ?) order by id desc",
-                tuple([f'%{term}%'] * 8)
+                "select * from students where deleted_at is null and active=1 and (name like ? or coalesce(student_code,'') like ? or class_name like ? or phone like ? or coalesce(roll,'') like ? or coalesce(father_name,'') like ? or coalesce(mother_name,'') like ? or coalesce(guardian,'') like ? or coalesce(shift,'') like ? or coalesce(batch,'') like ?) order by class_name COLLATE NOCASE, shift COLLATE NOCASE, batch COLLATE NOCASE, CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END, CAST(NULLIF(trim(roll),'') AS INTEGER), roll COLLATE NOCASE, name COLLATE NOCASE",
+                tuple([f'%{term}%'] * 10)
             ).fetchall()
-        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'batch', 'roll', 'father_name', 'mother_name', 'phone', 'monthly_fee'])
+        self.fill_table(self.stable, rows, ['id', 'student_code', 'name', 'class_name', 'shift', 'batch', 'roll', 'father_name', 'mother_name', 'phone', 'monthly_fee'])
 
     def selected_id(self, t):
         rows = t.selectionModel().selectedRows()
@@ -1473,7 +1477,7 @@ class MainWindow(QMainWindow):
             try:
                 with connect() as c:
                     cur = c.execute(
-                        'insert into students(student_code,name,class_name,batch,roll,guardian,father_name,mother_name,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        'insert into students(student_code,name,class_name,shift,batch,roll,guardian,father_name,mother_name,phone,whatsapp,monthly_fee,address,photo_path,created_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                         (*vals, datetime.now().isoformat(timespec='seconds'))
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -1506,7 +1510,7 @@ class MainWindow(QMainWindow):
                 vals = d.values()
                 with connect() as c:
                     c.execute(
-                        'update students set student_code=?,name=?,class_name=?,batch=?,roll=?,guardian=?,father_name=?,mother_name=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
+                        'update students set student_code=?,name=?,class_name=?,shift=?,batch=?,roll=?,guardian=?,father_name=?,mother_name=?,phone=?,whatsapp=?,monthly_fee=?,address=?,photo_path=? where id=?',
                         (*vals, sid)
                     )
                     c.execute('INSERT INTO audit_events(event_type,details,created_at) VALUES(?,?,?)',
@@ -1547,7 +1551,7 @@ class MainWindow(QMainWindow):
 
     def collect_payment(self, selected_student=None, month=None, preset_amount=None):
         with connect() as c:
-            students = c.execute('select * from students where deleted_at is null and active=1 order by name').fetchall()
+            students = c.execute('select * from students where deleted_at is null and active=1 order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE').fetchall()
         if not students:
             info(self, 'শিক্ষার্থী নেই', 'ফি জমা নেওয়ার আগে শিক্ষার্থী যোগ করুন।')
             return
@@ -1977,7 +1981,7 @@ class MainWindow(QMainWindow):
             day = self.att_date.date().toString('yyyy-MM-dd')
             with connect() as c:
                 rows = c.execute(
-                    "select s.id,s.student_code,s.name,s.class_name,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name,s.roll,s.name",
+                    "select s.id,s.student_code,s.name,s.class_name,a.status from students s left join attendance a on a.student_id=s.id and a.attendance_date=? where s.deleted_at is null and s.active=1 order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (day,)
                 ).fetchall()
             self.att_table.setRowCount(len(rows))
@@ -2016,7 +2020,7 @@ class MainWindow(QMainWindow):
             with connect() as c:
                 rows = c.execute(
                     "select s.name,s.class_name,sum(case when a.status='উপস্থিত' then 1 else 0 end) present,sum(case when a.status='অনুপস্থিত' then 1 else 0 end) absent,sum(case when a.status='ছুটি' then 1 else 0 end) leave_count "
-                    "from students s left join attendance a on a.student_id=s.id and substr(a.attendance_date,1,7)=? where s.deleted_at is null and s.active=1 group by s.id order by s.class_name,s.name",
+                    "from students s left join attendance a on a.student_id=s.id and substr(a.attendance_date,1,7)=? where s.deleted_at is null and s.active=1 group by s.id order by s.class_name COLLATE NOCASE,s.shift COLLATE NOCASE,s.batch COLLATE NOCASE,CASE WHEN trim(coalesce(s.roll,''))<>'' AND trim(s.roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(s.roll),'') AS INTEGER),s.roll COLLATE NOCASE,s.name COLLATE NOCASE",
                     (m,)
                 ).fetchall()
             self.fill_table(self.att_report, rows, ['name', 'class_name', 'present', 'absent', 'leave_count'])
@@ -2577,13 +2581,13 @@ class MainWindow(QMainWindow):
             return
         try:
             with connect() as c:
-                students = c.execute('select student_code,name,class_name,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by name').fetchall()
+                students = c.execute('select student_code,name,class_name,shift,batch,roll,guardian,phone,whatsapp,monthly_fee,address,created_at from students where deleted_at is null order by class_name COLLATE NOCASE,shift COLLATE NOCASE,batch COLLATE NOCASE,CASE WHEN trim(coalesce(roll,''))<>'' AND trim(roll) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END,CAST(NULLIF(trim(roll),'') AS INTEGER),roll COLLATE NOCASE,name COLLATE NOCASE').fetchall()
                 payments = c.execute('select p.receipt_no,s.name,p.fee_type,p.fee_month,p.amount,p.payment_date,p.method,p.note from payments p join students s on s.id=p.student_id where p.deleted_at is null order by p.id desc').fetchall()
             if kind == 'csv':
                 with open(path, 'w', newline='', encoding='utf-8-sig') as f:
                     w = csv.writer(f)
                     w.writerow(['শিক্ষার্থী'])
-                    w.writerow(['কোড', 'নাম', 'শ্রেণি', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
+                    w.writerow(['কোড', 'নাম', 'শ্রেণি', 'শিফট', 'ব্যাচ', 'রোল', 'অভিভাবক', 'মোবাইল', 'WhatsApp', 'মাসিক বেতন', 'ঠিকানা', 'তৈরির সময়'])
                     w.writerows([tuple(r) for r in students])
                     w.writerow([])
                     w.writerow(['লেনদেন'])
