@@ -263,6 +263,7 @@ def restore_backup_archive(
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             names = set(archive.namelist())
+            has_receipts = any(name.startswith("receipts/") for name in names)
             if "database/ccms.db" not in names or "manifest.json" not in names:
                 raise ValueError("The Drive backup is missing its database or manifest.")
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
@@ -308,7 +309,7 @@ def restore_backup_archive(
             if photo_dir.exists():
                 os.replace(photo_dir, old_photos)
             os.replace(staged_photos, photo_dir)
-        if receipt_dir is not None:
+        if receipt_dir is not None and has_receipts:
             receipt_dir = Path(receipt_dir)
             old_receipts = app_dir / ("receipts_pre_cloud_restore_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
             if receipt_dir.exists():
