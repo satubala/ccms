@@ -800,7 +800,7 @@ class PaymentDialog(QDialog):
             month_input.setMaximumWidth(125)
             amount_input = QDoubleSpinBox()
             amount_input.setMaximum(10000000)
-            amount_input.setDecimals(2)
+            amount_input.setDecimals(0)
             amount_input.setSuffix(' টাকা')
             amount_input.setMinimumWidth(145)
             self.items_table.setCellWidget(row, 1, month_input)
@@ -1627,7 +1627,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(20, 18, 20, 18)
         v.setSpacing(10)
         v.addWidget(QLabel('নতুন পেমেন্ট'))
-        v.addWidget(QLabel('শিক্ষার্থী নির্বাচন করে মাসিক বেতন, ভর্তি ফি, পরীক্ষার ফি অথবা অন্যান্য ফি জমা নিন।'))
+        v.addWidget(QLabel('একজন শিক্ষার্থীর জন্য একবারে একাধিক খাতে—ভর্তি ফি, মাসিক বেতন, বকেয়া, পরীক্ষার ফি ও অন্যান্য ফি—জমা নিন।'))
         b = QPushButton('＋ নতুন ফি জমা নিন')
         b.setObjectName('primary')
         b.setMaximumWidth(220)
@@ -1788,7 +1788,7 @@ class MainWindow(QMainWindow):
             f'<b>শ্রেণি:</b> {class_name} &nbsp; <b>শিফট:</b> {shift} &nbsp; '
             f'<b>ব্যাচ:</b> {batch} &nbsp; <b>রোল:</b> {roll}'
         )
-        head_line = f'<div class="head">{head}</div>' if head else ''
+        head_line = f'{head} — ' if head else ''
 
         def copy_html(copy_title):
             return (
