@@ -196,6 +196,32 @@ class CoreWorkflowDatabaseTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row, ("TEST-RECEIPT-001", 1200.0, "2026-01", 1200.0))
 
+    def test_one_payment_can_store_multiple_fee_items(self):
+        student_id = self.add_sample_student()
+        payment = self.connection.execute(
+            """INSERT INTO payments
+               (receipt_no, student_id, fee_type, amount, payment_date)
+               VALUES (?, ?, ?, ?, ?)""",
+            ("TEST-MULTI-001", student_id, "একাধিক ফি", 1800, "2026-01-05")
+        )
+        payment_id = payment.lastrowid
+        self.connection.executemany(
+            """INSERT INTO payment_items(payment_id, fee_type, fee_month, amount)
+               VALUES (?, ?, ?, ?)""",
+            [
+                (payment_id, "মাসিক বেতন", "2026-01", 1200),
+                (payment_id, "পরীক্ষার ফি", "", 600),
+            ]
+        )
+        rows = self.connection.execute(
+            "SELECT fee_type, fee_month, amount FROM payment_items WHERE payment_id=? ORDER BY id",
+            (payment_id,)
+        ).fetchall()
+        self.assertEqual(rows, [
+            ("মাসিক বেতন", "2026-01", 1200.0),
+            ("পরীক্ষার ফি", "", 600.0),
+        ])
+
     def test_payment_for_unknown_student_is_rejected(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.connection.execute(
