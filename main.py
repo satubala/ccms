@@ -1996,7 +1996,8 @@ class MainWindow(QMainWindow):
             f'<b>শিক্ষার্থী:</b> {student} &nbsp; <b>ID:</b> {student_code} &nbsp; '
             f'<b>শ্রেণি:</b> {class_name} &nbsp; <b>শিফট:</b> {shift} &nbsp; '
             f'<b>ব্যাচ:</b> {batch} &nbsp; <b>রোল:</b> {roll}'
-        )        head_line = f'{head} — ' if head else ''
+        )
+        head_line = f'{head} — ' if head else ''
 
         def copy_html(copy_title):
             # Use HTML tables for the header and signatures because Qt's
