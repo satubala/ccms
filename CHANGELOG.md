@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Class, shift, batch and itemized fee receipts
+## v5.1.8 — Class, shift, batch and itemized fee receipts (2026-12-29)
 
 - Add separate class, shift and batch fields for students, supporting multiple batches within a class while preserving existing student records and batch values through an SQLite migration.
 - Sort student-related lists and exports by class, shift, batch, numeric roll number and name.
