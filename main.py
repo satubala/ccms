@@ -2002,13 +2002,13 @@ class MainWindow(QMainWindow):
             # Use HTML tables for the header and signatures because Qt's
             # QTextDocument printer does not reliably support CSS flexbox.
             header_logo = (
-                f'<td class="logo-cell">{logo_html}</td>' if logo_html else ''
+                f'<td class="logo-cell" width="15%">{logo_html}</td>' if logo_html else '<td class="logo-cell" width="15%"></td>'
             )
-            header_spacer = '<td class="logo-spacer"></td>' if logo_html else ''
+            header_spacer = '<td class="logo-spacer" width="15%"></td>'
             return (
                 '<section class="copy">'
-                '<table class="brandtable"><tr>' + header_logo +
-                f'<td class="brandcell"><div class="brand">{center}</div>'
+                '<table class="brandtable" width="100%"><tr>' + header_logo +
+                f'<td class="brandcell" width="70%"><div class="brand">{center}</div>'
                 f'<div class="identity">{identity_html}</div></td>' +
                 header_spacer +
                 '</tr></table>'
@@ -2041,10 +2041,10 @@ class MainWindow(QMainWindow):
             '.copy{background-color:#ffffff !important;color:#172033 !important;}'
             '.copy{height:128mm;box-sizing:border-box;border:1px solid #aebbc7;border-radius:7px;'
             'padding:7mm 8mm;margin:0 0 5mm 0;page-break-inside:avoid;overflow:hidden;}'
-            '.brandtable{width:100%;border-collapse:collapse;border-bottom:2px solid #0f766e;margin-bottom:4px;}'
-            '.logo-cell{width:56px;text-align:left;vertical-align:middle;padding:0 9px 5px 0;}'
-            '.logo-spacer{width:56px;vertical-align:middle;padding:0;}'
-            '.brandcell{text-align:center;vertical-align:middle;padding:0 4px 5px 0;}'
+            '.brandtable{width:100%;table-layout:fixed;border-collapse:collapse;border-bottom:2px solid #0f766e;margin-bottom:4px;}'
+            '.logo-cell{width:15%;text-align:left;vertical-align:middle;padding:0 9px 5px 0;}'
+            '.logo-spacer{width:15%;vertical-align:middle;padding:0;}'
+            '.brandcell{width:70%;text-align:center;vertical-align:middle;padding:0 4px 5px 0;}'
             '.brand{font-size:16pt;font-weight:800;color:#123b46;text-align:center;}'
             '.identity{font-size:7.5pt;color:#475569;margin-top:2px;text-align:center;}'
             '.copytitle{text-align:center;font-size:11pt;font-weight:800;color:#0f766e;margin:7px 0;}'
