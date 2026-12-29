@@ -17,7 +17,7 @@
 
 The Windows installer is available on the [CCMS v5.1.7 release page](https://github.com/satubala/ccms/releases/tag/v5.1.7). Download `CCMS_Setup.exe` from the release assets. The installer includes the updated receipt layout: the coaching logo and centre name appear side by side, with establishment year, address and phone arranged neatly in the centre-information table.
 
-You can also open the [Build and publish CCMS workflow](https://github.com/satubala/ccms/actions/workflows/windows-release.yml), select the latest successful run, and download the `CCMS-Windows-x64-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`.
+You can also open the [Build Windows installer workflow](https://github.com/satubala/ccms/actions/workflows/build-windows.yml), select a successful run, and download the `CCMS-Windows-Installer` artifact ZIP. Extract the ZIP and run `CCMS_Setup.exe`. The latest verified manual run is [run #52476745183](https://github.com/satubala/ccms/actions/runs/52476745183). Its artifact is retained for 14 days.
 
 > Download installers only from this repository's official GitHub Releases or Actions artifacts. Back up existing application data before installing an update. Do not delete the application-data folder when upgrading.
 
@@ -39,11 +39,13 @@ The following screenshots show the CCMS interface. They use the Bengali-language
 
 ## Features
 
-- Student records and student-photo management, with separate class, shift and batch fields
-- Student lists sorted by class, shift, batch and roll number
+- Student records and student-photo management, with separate class, shift and batch fields; multiple batches can be assigned within a class
+- Student lists sorted by class → shift → batch → numeric roll number → name across relevant lists and exports
 - Attendance management
-- Multi-category fee collection in one payment, with separate admission, monthly, arrears, exam and other-fee line items
-- Payment history, outstanding balances, and two A4 receipt copies (student/guardian and office) with the amount in words, automatically saved as PDF
+- Multi-category fee collection in one payment, with separately recorded admission, monthly, arrears, exam and other-fee line items
+- Month-wise allocation of monthly fees, while preserving arrears and other fee breakdowns and legacy payment history
+- Payment history and outstanding balances calculated from itemized monthly allocations as well as legacy monthly payments
+- Two A4 receipt copies (student/guardian and office) with itemized amounts and the amount in words, automatically saved as PDF
 - Modern print-friendly receipt with a pale centered **PAID** watermark, side-by-side logo and centre name, and a structured centre-information table
 - Optional coaching identity on receipts: logo, centre name, establishment year, address, contact phone and head name; unset fields are omitted
 - Dashboard, transactions and recycle-bin workflows
@@ -138,7 +140,7 @@ The application has not yet undergone an independent security audit. Review the 
 
 ## Testing status
 
-GitHub Actions builds the Windows installer and runs automated release-preparation and database sanity checks. A successful CI build does not replace hands-on testing on supported Windows systems.
+GitHub Actions has successfully run the automated test suite, built the Windows application and installer, verified the installer file, and uploaded the CCMS-Windows-Installer artifact for commit 4658b8fb2cafc750b566419f16c71cedf8679154. The cloud-backup archive test workflow also passed for that commit. This successful build does not replace hands-on testing on supported Windows systems. The manual installer workflow does not publish a GitHub Release unless it is run against a tag.
 
 The following areas still require testing on target Windows computers:
 
