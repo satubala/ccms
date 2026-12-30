@@ -6,7 +6,13 @@
 - Keep receipt previews readable in dark mode by forcing a white page and dark text in the preview.
 - Add regression tests for fee-table layout and light receipt previews.
 
-**Verification:** The fee-layout and receipt-preview changes passed the Windows application build, installer build, artifact upload and cloud-backup tests before the version bump. The v5.2.0 tag-triggered build and hands-on testing are pending.
+**Verification:**
+- Automated verification: Windows application build, installer build, artifact upload and cloud-backup tests passed before the version bump.
+- Manual Windows testing: **PASSED** on Windows 11.
+- Installer version tested: **v5.2.0**.
+- Test date: **2026-12-31**.
+- Results: Installation and application launch succeeded; fee-dialog layout and inputs worked correctly; a test payment saved successfully; receipt preview remained white and readable in dark mode; PDF/printer output was correct; saved data persisted after restarting the application; and no unexpected crashes or errors occurred.
+- Windows 11 release/build number was not recorded.
 
 ## v5.1.9 — GitHub release updater (2026-12-29)
 
