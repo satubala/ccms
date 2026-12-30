@@ -133,13 +133,37 @@ The folder contains the SQLite database, backups, diagnostic logs, student photo
 
 ### Google Drive backup setup
 
-Google Drive backup is configured separately from administrator sign-in.
+Google Drive backup is configured separately from administrator sign-in. The official Windows installer includes the required Google Desktop OAuth client configuration, so users of the official installer do not need to create a Google Cloud project or manually copy an OAuth JSON file.
 
-1. Configure the Google Desktop OAuth client as described in [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md).
-2. Place the OAuth client JSON at `%APPDATA%\CCMS\google_oauth_client.json`.
-3. In CCMS, open **Settings → Backup**, connect Google Drive and verify the displayed account.
+1. In CCMS, open **Settings → Backup**.
+2. Connect Google Drive and complete the Google authorization prompt.
+3. Confirm that the expected Google account is shown.
 
-The same Desktop OAuth client configuration is used by the sign-in and Drive authorization flows, but their authorization scopes are separate. Drive authorization and backup behavior are described in the setup guide.
+For a source/developer build, follow the maintainer configuration notes in the [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md). The sign-in and Drive authorization flows use separate scopes and token storage.
+
+### Moving CCMS to another computer
+
+Before replacing or resetting a PC, create a full backup and make sure the latest backup has completed. A full backup contains the database, student photos and saved receipt PDFs.
+
+For a replacement PC using Google Drive:
+
+1. Install CCMS from the official installer.
+2. On the Admin Login screen, choose **Google Drive থেকে পুরোনো ডেটা Restore**.
+3. Sign in to the same Google account that holds the backup and approve access.
+4. Allow CCMS to download, validate and restore the backup, then restart when prompted.
+5. Sign in with the Google account linked to that database.
+
+The persistent local sign-in session is tied to the original Windows user profile; it is not transferred as part of the backup. If you are moving to a new Windows account or PC, expect to complete Google sign-in again. For the exact Drive restore flow and limitations, see the [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md).
+
+### Troubleshooting
+
+- **Google sign-in does not complete:** Check the internet connection and Windows date/time, then retry. Initial administrator verification requires internet access.
+- **Google Drive will not connect or upload:** Confirm that the intended Google account is available and authorized, check the internet connection, and leave CCMS open so pending backup work can retry. Check the latest backup time in System Health before relying on a cloud copy.
+- **A backup is missing or too old:** Do not assume a queued backup has uploaded. Keep CCMS open with Drive connected and verify that a newer successful backup is shown before shutting down or replacing the PC.
+- **Restore is requested on a new PC:** Use the same Google account that owns the CCMS backup. Do not try to use the old PC's Windows session as a recovery credential.
+- **CCMS behaves unexpectedly after an update:** Close CCMS, preserve the entire `%APPDATA%\CCMS` folder, and do not delete or overwrite its database files. Keep a copy of the folder and contact the maintainer with the app version and a description of the issue. Do not send real student data in a public issue.
+
+If recovery is needed, preserve the original data folder and all available backups before attempting further changes. Restore a known-good backup through CCMS rather than manually replacing a live SQLite database.
 
 ## Administrator sign-in
 
