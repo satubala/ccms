@@ -121,7 +121,7 @@ Release-এ installer যুক্ত না থাকলে [Windows installer 
 CCMS-এর local application data সংরক্ষিত হয়:
 
 ```text
-%APPDATA%\\CCMS
+%APPDATA%\CCMS
 ```
 
 এই folder-এ SQLite database, backup, diagnostic log, শিক্ষার্থীর ছবি, তৈরি করা receipt PDF (`receipts` folder) এবং প্রয়োজনীয় application file থাকে।
@@ -136,7 +136,7 @@ CCMS-এর local application data সংরক্ষিত হয়:
 Google Drive backup, administrator sign-in থেকে আলাদা।
 
 1. [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md) অনুসারে Google Desktop OAuth client configure করুন।
-2. OAuth client JSON ফাইলটি `%APPDATA%\\CCMS\\google_oauth_client.json` স্থানে রাখুন।
+2. OAuth client JSON ফাইলটি `%APPDATA%\CCMS\google_oauth_client.json` স্থানে রাখুন।
 3. CCMS-এর **Settings → Backup** খুলে Google Drive connect করুন এবং প্রদর্শিত account যাচাই করুন।
 
 Admin Sign-In ও Drive authorization-এ একই Desktop OAuth client configuration ব্যবহৃত হলেও তাদের authorization scope আলাদা। বিস্তারিত setup ও security limitation setup guide-এ দেওয়া আছে।
@@ -163,7 +163,7 @@ Project folder-এ PowerShell খুলে চালান:
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python main.py
