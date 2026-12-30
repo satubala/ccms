@@ -133,13 +133,37 @@ CCMS-এর local application data সংরক্ষিত হয়:
 
 ### Google Drive Backup Setup
 
-Google Drive backup, administrator sign-in থেকে আলাদা।
+Google Drive backup, administrator sign-in থেকে আলাদা। Official Windows installer-এ প্রয়োজনীয় Google Desktop OAuth client configuration অন্তর্ভুক্ত থাকে। তাই official installer ব্যবহারকারীদের Google Cloud project তৈরি বা OAuth JSON file হাতে কপি করার প্রয়োজন নেই।
 
-1. [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md) অনুসারে Google Desktop OAuth client configure করুন।
-2. OAuth client JSON ফাইলটি `%APPDATA%\CCMS\google_oauth_client.json` স্থানে রাখুন।
-3. CCMS-এর **Settings → Backup** খুলে Google Drive connect করুন এবং প্রদর্শিত account যাচাই করুন।
+1. CCMS-এর **Settings → Backup** খুলুন।
+2. Google Drive connect করে Google authorization সম্পন্ন করুন।
+3. প্রদর্শিত Google account সঠিক কি না যাচাই করুন।
 
-Admin Sign-In ও Drive authorization-এ একই Desktop OAuth client configuration ব্যবহৃত হলেও তাদের authorization scope আলাদা। বিস্তারিত setup ও security limitation setup guide-এ দেওয়া আছে।
+Source/developer build-এর ক্ষেত্রে [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md)-এর maintainer configuration নির্দেশনা অনুসরণ করুন। Sign-in ও Drive authorization-এর scope এবং token storage আলাদা।
+
+### অন্য কম্পিউটারে CCMS স্থানান্তর
+
+পুরোনো PC পরিবর্তন বা Windows reset করার আগে Full Backup তৈরি করুন এবং সর্বশেষ backup সম্পন্ন হয়েছে কি না নিশ্চিত করুন। Full Backup-এ database, শিক্ষার্থীর ছবি এবং সংরক্ষিত receipt PDF থাকে।
+
+Google Drive ব্যবহার করে নতুন PC-তে Restore করতে:
+
+1. Official installer দিয়ে CCMS install করুন।
+2. Admin Login screen-এ **Google Drive থেকে পুরোনো ডেটা Restore** নির্বাচন করুন।
+3. যে Google account-এ backup রাখা আছে, সেই একই account দিয়ে sign in করে প্রয়োজনীয় access অনুমোদন করুন।
+4. CCMS backup download, validation ও restore সম্পন্ন করা পর্যন্ত অপেক্ষা করুন। নির্দেশনা এলে app restart করুন।
+5. ওই database-এর সঙ্গে যুক্ত Google account দিয়ে sign in করুন।
+
+Persistent local sign-in session পুরোনো Windows user profile-এর সঙ্গে যুক্ত থাকে; backup-এর সঙ্গে এটি স্থানান্তরিত হয় না। নতুন PC বা Windows account-এ আবার Google sign-in করতে হতে পারে। Drive restore-এর বিস্তারিত ধাপ ও সীমাবদ্ধতার জন্য [Google Drive setup guide](docs/GOOGLE_DRIVE_SETUP.md) দেখুন।
+
+### সাধারণ সমস্যা ও করণীয়
+
+- **Google sign-in সম্পন্ন হচ্ছে না:** Internet connection এবং Windows-এর date/time পরীক্ষা করে আবার চেষ্টা করুন। প্রথমবার administrator verification-এর জন্য internet প্রয়োজন।
+- **Google Drive connect বা upload হচ্ছে না:** সঠিক Google account ব্যবহার করছেন কি না এবং account authorization সম্পন্ন হয়েছে কি না যাচাই করুন। Internet connection পরীক্ষা করুন এবং pending backup retry হওয়ার জন্য CCMS চালু রাখুন। Cloud backup-এর ওপর নির্ভর করার আগে System Health-এ সর্বশেষ backup time দেখুন।
+- **Backup পাওয়া যাচ্ছে না বা পুরোনো:** Queue-তে থাকা backup upload হয়েছে ধরে নেবেন না। CCMS চালু রেখে Drive connected রাখুন এবং নতুন সফল backup দেখা যাচ্ছে কি না নিশ্চিত করুন।
+- **নতুন PC-তে Restore করতে হবে:** CCMS backup রাখা হয়েছে যে Google account-এ, সেই একই account ব্যবহার করুন। পুরোনো PC-এর Windows session-কে recovery credential হিসেবে ব্যবহার করার চেষ্টা করবেন না।
+- **Update-এর পর CCMS অস্বাভাবিক আচরণ করছে:** CCMS বন্ধ করুন এবং সম্পূর্ণ `%APPDATA%\CCMS` folder সংরক্ষণ করুন। Database file মুছবেন বা overwrite করবেন না। Folder-এর একটি copy রেখে app version ও সমস্যার বিবরণসহ maintainer-এর সঙ্গে যোগাযোগ করুন। Public issue-তে বাস্তব শিক্ষার্থীর তথ্য পাঠাবেন না।
+
+ডেটা পুনরুদ্ধারের প্রয়োজন হলে আরও পরিবর্তন করার আগে মূল data folder এবং সব backup অক্ষত রাখুন। SQLite database file হাতে করে বদলানোর বদলে CCMS-এর Restore সুবিধা দিয়ে পরিচিত ভালো backup restore করুন।
 
 ## Administrator Sign-in
 
