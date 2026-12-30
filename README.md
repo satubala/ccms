@@ -121,7 +121,7 @@ If the installer is not yet attached to a release, check the [Windows installer 
 CCMS stores its local application data under:
 
 ```text
-%APPDATA%\\CCMS
+%APPDATA%\CCMS
 ```
 
 The folder contains the SQLite database, backups, diagnostic logs, student photos, generated receipt PDFs (in the `receipts` folder) and related application files.
@@ -136,7 +136,7 @@ The folder contains the SQLite database, backups, diagnostic logs, student photo
 Google Drive backup is configured separately from administrator sign-in.
 
 1. Configure the Google Desktop OAuth client as described in [Google Drive setup](docs/GOOGLE_DRIVE_SETUP.md).
-2. Place the OAuth client JSON at `%APPDATA%\\CCMS\\google_oauth_client.json`.
+2. Place the OAuth client JSON at `%APPDATA%\CCMS\google_oauth_client.json`.
 3. In CCMS, open **Settings → Backup**, connect Google Drive and verify the displayed account.
 
 The same Desktop OAuth client configuration is used by the sign-in and Drive authorization flows, but their authorization scopes are separate. Drive authorization and backup behavior are described in the setup guide.
@@ -163,7 +163,7 @@ Open PowerShell in the project folder:
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python main.py
